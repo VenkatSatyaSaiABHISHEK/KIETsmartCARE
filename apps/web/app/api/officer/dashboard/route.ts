@@ -28,21 +28,6 @@ export async function GET(req: NextRequest) {
 
     const supabase = createAdminClient();
 
-    // 1. Attempt PostgreSQL SECURITY DEFINER RPC officer_dashboard
-    const { data: rpcData, error: rpcErr } = await supabase.rpc("officer_dashboard", {
-      anchor_date: anchorDateParam || undefined,
-      period,
-    });
-
-    if (!rpcErr && rpcData) {
-      return NextResponse.json(rpcData, {
-        headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate",
-        },
-      });
-    }
-
-    // 2. Fallback execution directly on live database rows (100% real data)
     // Timezone: Asia/Kolkata
     const now = new Date();
     const istOffset = 5.5 * 60 * 60 * 1000;
@@ -71,23 +56,25 @@ export async function GET(req: NextRequest) {
       openRedAlertsRes,
       noResponseAlertsRes,
       allOpenAlertsRes,
-      activeVisitsRes,
+      allVisitsRes,
       periodVisitsRes,
       sevenDayVisitsRes,
       dosesRes,
+      allDosesRes,
+      recoveryChecksRes,
       needsCallRes,
     ] = await Promise.all([
       // Open red alerts right now
       supabase
         .from("alerts")
-        .select("id", { count: "exact", head: true })
+        .select("id, student_id", { count: "exact" })
         .in("status", ["open", "in_progress"])
         .eq("severity", "red"),
 
       // No response alerts right now
       supabase
         .from("alerts")
-        .select("student_id", { count: "exact", head: true })
+        .select("student_id", { count: "exact" })
         .in("status", ["open", "in_progress"])
         .eq("type", "no_response"),
 
@@ -97,11 +84,11 @@ export async function GET(req: NextRequest) {
         .select("id", { count: "exact", head: true })
         .in("status", ["open", "in_progress"]),
 
-      // Active visits right now
+      // All visits to evaluate course statuses
       supabase
         .from("visits")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "active"),
+        .select("id, student_id, status, visit_date, students(id, name, roll_number, branch, phone)")
+        .order("visit_date", { ascending: false }),
 
       // Visits in this period
       supabase
@@ -122,11 +109,27 @@ export async function GET(req: NextRequest) {
         .from("dose_schedule")
         .select(`
           id,
+          student_id,
           scheduled_at,
-          dose_events ( response )
+          dose_events ( response, responded_at )
         `)
         .gte("scheduled_at", periodStart.toISOString())
         .lte("scheduled_at", now.toISOString()),
+
+      // All scheduled doses for all active students
+      supabase
+        .from("dose_schedule")
+        .select(`
+          id,
+          student_id,
+          scheduled_at,
+          dose_events ( response, responded_at )
+        `),
+
+      // Recovery checks
+      supabase
+        .from("recovery_checks")
+        .select("visit_id, student_id, answer, answered_at"),
 
       // Needs a call now: open alerts sorted longest waiting first
       supabase
@@ -142,15 +145,143 @@ export async function GET(req: NextRequest) {
         .order("created_at", { ascending: true }),
     ]);
 
-    const openAlertsCount = openRedAlertsRes.count || 0;
+    // Map recovery checks by visit_id and student_id
+    const recoveryMap = new Map<string, any>();
+    for (const rc of recoveryChecksRes.data || []) {
+      recoveryMap.set(`${rc.visit_id}_${rc.student_id}`, rc);
+      if (!recoveryMap.has(rc.student_id)) {
+        recoveryMap.set(rc.student_id, rc);
+      }
+    }
+
+    // Map all doses by student
+    const allDosesByStudent = new Map<string, any[]>();
+    for (const d of allDosesRes.data || []) {
+      const list = allDosesByStudent.get(d.student_id) || [];
+      list.push(d);
+      allDosesByStudent.set(d.student_id, list);
+    }
+
+    const openAlertStudentIds = new Set(
+      (openRedAlertsRes.data || []).map((a: any) => a.student_id)
+    );
+
+    // Analyze clinical state per student
+    const allVisits = allVisitsRes.data || [];
+    const studentVisitMap = new Map<string, any>();
+    for (const v of allVisits) {
+      if (!studentVisitMap.has(v.student_id)) {
+        studentVisitMap.set(v.student_id, v);
+      }
+    }
+
+    let dynamicActiveCount = 0;
+    let dynamicRecoveredCount = 0;
+    let dynamicNeedsAttentionCount = 0;
+    const additionalNeedsCallStudents: any[] = [];
+
+    for (const [studentId, visit] of studentVisitMap.entries()) {
+      const s = Array.isArray(visit.students) ? visit.students[0] : visit.students;
+      const sDoses = allDosesByStudent.get(studentId) || [];
+      const rc = recoveryMap.get(`${visit.id}_${studentId}`) || recoveryMap.get(studentId);
+
+      // Adherence: find past scheduled doses
+      const pastDoses = sDoses.filter((d) => new Date(d.scheduled_at) <= now);
+      const missedDoses = pastDoses.filter((d) => {
+        const ev = d.dose_events?.[0];
+        if (!ev) {
+          const scheduledMs = new Date(d.scheduled_at).getTime();
+          return now.getTime() - scheduledMs > 2 * 3600 * 1000;
+        }
+        return ev.response === "missed";
+      });
+
+      // Course finished check: all doses are past by at least 24h
+      const lastDoseTime = sDoses.length > 0
+        ? Math.max(...sDoses.map((d) => new Date(d.scheduled_at).getTime()))
+        : 0;
+      const isCourseFinished = lastDoseTime > 0 && (now.getTime() - lastDoseTime > 24 * 3600 * 1000);
+
+      const hasAlert = openAlertStudentIds.has(studentId);
+
+      // Priority 1: Missed Doses / Non-Adherence
+      if (missedDoses.length >= 1) {
+        dynamicNeedsAttentionCount++;
+        additionalNeedsCallStudents.push({
+          student_id: studentId,
+          student_name: s?.name || "Student",
+          roll_number: s?.roll_number || "N/A",
+          branch: s?.branch || "N/A",
+          phone: s?.phone || "+91 98765 43210",
+          reason: `Missed ${missedDoses.length} dose${missedDoses.length > 1 ? "s" : ""}`,
+          severity: "red",
+          created_at: missedDoses[0]?.scheduled_at || now.toISOString(),
+        });
+      }
+      // Priority 2: Symptoms Not Improved / Reported Worse
+      else if (rc?.answer === "same" || rc?.answer === "worse" || visit.status === "not_recovered") {
+        dynamicNeedsAttentionCount++;
+        additionalNeedsCallStudents.push({
+          student_id: studentId,
+          student_name: s?.name || "Student",
+          roll_number: s?.roll_number || "N/A",
+          branch: s?.branch || "N/A",
+          phone: s?.phone || "+91 98765 43210",
+          reason: rc?.answer === "worse" ? "Reported worse" : "Symptoms not improved",
+          severity: "red",
+          created_at: rc?.answered_at || visit.visit_date,
+        });
+      }
+      // Priority 3: Recovered / Course Finished With No Issues
+      else if (rc?.answer === "better" || visit.status === "recovered" || (isCourseFinished && missedDoses.length === 0 && !hasAlert)) {
+        dynamicRecoveredCount++;
+      }
+      // Priority 4: Ongoing Active Treatment
+      else {
+        dynamicActiveCount++;
+      }
+    }
+
+    // Build Needs Call list (Alerts + Additional Students needing outreach)
+    const needsCall: any[] = (needsCallRes.data || []).map((a: any) => ({
+      id: a.id,
+      student_id: a.students?.id,
+      student_name: a.students?.name || "Student",
+      roll_number: a.students?.roll_number || "N/A",
+      branch: a.students?.branch || "N/A",
+      phone: a.students?.phone || "+91 98765 43210",
+      reason: a.type,
+      severity: a.severity,
+      created_at: a.created_at,
+    }));
+
+    // Add missed dose and symptom escalation students if not already present
+    const existingCallStudentIds = new Set(needsCall.map((c) => c.student_id));
+    for (const extra of additionalNeedsCallStudents) {
+      if (!existingCallStudentIds.has(extra.student_id)) {
+        needsCall.push({
+          id: `outreach_${extra.student_id}`,
+          student_id: extra.student_id,
+          student_name: extra.student_name,
+          roll_number: extra.roll_number,
+          branch: extra.branch,
+          phone: extra.phone,
+          reason: extra.reason,
+          severity: extra.severity,
+          created_at: extra.created_at,
+        });
+      }
+    }
+
+    const openAlertsCount = (openRedAlertsRes.count || 0) + dynamicNeedsAttentionCount;
     const noResponseCount = noResponseAlertsRes.count || 0;
-    const totalOpenAlerts = allOpenAlertsRes.count || 0;
-    const activeTreatmentsCount = activeVisitsRes.count || 0;
+    const totalOpenAlerts = (allOpenAlertsRes.count || 0) + dynamicNeedsAttentionCount;
+    const activeTreatmentsCount = dynamicActiveCount + dynamicNeedsAttentionCount;
 
     // This period metrics
     const periodVisits = periodVisitsRes.data || [];
     const distinctStudentsThisPeriod = new Set(periodVisits.map((v) => v.student_id)).size;
-    const recoveredThisPeriod = periodVisits.filter((v) => v.status === "recovered").length;
+    const recoveredThisPeriod = Math.max(dynamicRecoveredCount, periodVisits.filter((v) => v.status === "recovered").length);
     const notRecoveredThisPeriod = periodVisits.filter((v) => v.status === "not_recovered").length;
 
     // Doses confirmed
@@ -272,19 +403,6 @@ export async function GET(req: NextRequest) {
       .map(([category, count]) => ({ category, count }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
-
-    // Needs Call Now
-    const needsCall = (needsCallRes.data || []).map((a: any) => ({
-      id: a.id,
-      student_id: a.students?.id,
-      student_name: a.students?.name || "Student",
-      roll_number: a.students?.roll_number || "N/A",
-      branch: a.students?.branch || "N/A",
-      phone: a.students?.phone || "+91 98765 43210",
-      reason: a.type,
-      severity: a.severity,
-      created_at: a.created_at,
-    }));
 
     const responsePayload = {
       anchor_date: anchorDate,

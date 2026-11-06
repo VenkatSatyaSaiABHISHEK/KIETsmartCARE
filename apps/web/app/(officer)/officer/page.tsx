@@ -372,7 +372,7 @@ export default function OfficerOverviewPage() {
     : "";
 
   return (
-    <div className="w-full flex-1 flex flex-col md:h-[calc(100dvh-62px)] md:overflow-hidden select-none">
+    <div className="w-full flex-1 flex flex-col pt-5 pb-8 select-none">
       {/* Network / Offline Banner */}
       {isOffline && (
         <div className="text-[12px] text-[#B91C1C] bg-[#FFF5F5] border border-[#FEE2E2] px-3 py-1.5 rounded-[6px] mb-2 shrink-0">
@@ -386,7 +386,7 @@ export default function OfficerOverviewPage() {
       )}
 
       {/* Main Column Flex */}
-      <div className="flex-1 min-h-0 flex flex-col pt-3 pb-2 gap-3.5 md:overflow-hidden">
+      <div className="flex-1 flex flex-col gap-4">
         {/* 1. DATE ROW */}
         <div className="order-1 flex flex-col sm:flex-row sm:items-end justify-between gap-2 shrink-0">
           <div>
@@ -828,13 +828,17 @@ export default function OfficerOverviewPage() {
                     // Status dot styling
                     let dotColor = "bg-[#D97706]"; // Amber default
                     let statusLabel = s.current_status;
-                    if (s.current_status === "Recovered") {
+                    let textColor = "text-[#0F1B33]";
+                    if (s.current_status === "Recovered" || s.current_status === "Completed") {
                       dotColor = "bg-[#059669]";
+                      textColor = "text-[#059669] font-medium";
                     } else if (
                       s.current_status === "Not recovered" ||
-                      s.current_status === "Needs attention"
+                      s.current_status === "Needs attention" ||
+                      s.current_status.startsWith("Missed")
                     ) {
                       dotColor = "bg-[#B91C1C]";
+                      textColor = "text-[#B91C1C] font-semibold";
                     } else if (s.current_status === "No response") {
                       dotColor = "bg-[#9CA3AF]";
                     }
@@ -851,7 +855,7 @@ export default function OfficerOverviewPage() {
                         <td className="py-2 px-3">
                           <span className="inline-flex items-center gap-1.5">
                             <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
-                            <span className="text-[#0F1B33]">{statusLabel}</span>
+                            <span className={textColor}>{statusLabel}</span>
                           </span>
                         </td>
                         <td className="py-2 px-3 text-[#6B7280] tabular-nums whitespace-nowrap">

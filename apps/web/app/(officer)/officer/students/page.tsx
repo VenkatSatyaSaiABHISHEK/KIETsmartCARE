@@ -210,13 +210,17 @@ function OfficerStudentsContent() {
 
                 let dotColor = "bg-[#D97706]"; // Amber default
                 let statusLabel = s.status || s.current_status || "Active treatment";
-                if (statusLabel === "Recovered") {
+                let textColor = "text-[#0F1B33]";
+                if (statusLabel === "Recovered" || statusLabel === "Completed") {
                   dotColor = "bg-[#059669]";
+                  textColor = "text-[#059669] font-medium";
                 } else if (
                   statusLabel === "Not recovered" ||
-                  statusLabel === "Needs attention"
+                  statusLabel === "Needs attention" ||
+                  statusLabel.startsWith("Missed")
                 ) {
                   dotColor = "bg-[#B91C1C]";
+                  textColor = "text-[#B91C1C] font-semibold";
                 } else if (statusLabel === "No response") {
                   dotColor = "bg-[#9CA3AF]";
                 }
@@ -234,7 +238,7 @@ function OfficerStudentsContent() {
                     <td className="py-3 px-3">
                       <span className="inline-flex items-center gap-1.5">
                         <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
-                        <span className="text-[#0F1B33]">{statusLabel}</span>
+                        <span className={textColor}>{statusLabel}</span>
                       </span>
                     </td>
                     <td className="py-3 px-3 text-[#6B7280] tabular-nums whitespace-nowrap">
