@@ -1,7 +1,8 @@
-const { withAndroidManifest } = require('@expo/config-plugins');
+const { withAndroidManifest, withMainActivity } = require('@expo/config-plugins');
 
 function withAndroidAlarms(config) {
-  return withAndroidManifest(config, async (config) => {
+  // 1. AndroidManifest.xml: Inject declarative flags for lockscreen wakeup
+  config = withAndroidManifest(config, async (config) => {
     const androidManifest = config.modResults;
     const mainApplication = androidManifest.manifest.application?.[0];
 
@@ -19,8 +20,42 @@ function withAndroidAlarms(config) {
 
     return config;
   });
+
+  // 2. MainActivity.kt / MainActivity.java: Programmatically call setShowWhenLocked & setTurnScreenOn
+  config = withMainActivity(config, async (config) => {
+    const contents = config.modResults.contents;
+
+    // Check if code is already injected
+    if (contents.includes('setShowWhenLocked(true)')) {
+      return config;
+    }
+
+    const windowFlagsCode = `
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+      setShowWhenLocked(true)
+      setTurnScreenOn(true)
+    } else {
+      window.addFlags(
+        android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+        android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
+        android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+        android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+      )
+    }
+`;
+
+    // Inject right after super.onCreate
+    if (contents.includes('super.onCreate')) {
+      config.modResults.contents = contents.replace(
+        /super\.onCreate\([^\)]*\)/,
+        (match) => `${match}${windowFlagsCode}`
+      );
+    }
+
+    return config;
+  });
+
+  return config;
 }
 
 module.exports = withAndroidAlarms;
-
-
