@@ -89,26 +89,26 @@ export function ReviewModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/30 backdrop-blur-[1px] transition-opacity"
+        className="fixed inset-0 bg-black/40 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-[560px] bg-white rounded-[16px] shadow-2xl border border-[#E5E7EB] p-7 flex flex-col space-y-6 z-10 select-none">
+      <div className="relative w-full max-w-[560px] bg-white rounded-2xl shadow-[0_24px_64px_-12px_rgba(15,27,51,0.2)] border border-black/[0.08] p-6 sm:p-7 flex flex-col space-y-6 z-10 select-none">
         {/* Header */}
-        <div className="flex items-start justify-between border-b border-[#E5E7EB] pb-4">
+        <div className="flex items-start justify-between border-b border-black/[0.06] pb-4">
           <div>
-            <h3 className="font-serif text-[20px] font-bold text-[#0F1B33]">
-              Review & Send Consultation
+            <h3 className="font-serif text-[22px] font-semibold text-[#0F1B33]">
+              Review &amp; Authorize Prescription
             </h3>
             <p className="text-[13px] font-sans text-[#6B7280] mt-0.5">
-              Prescription schedule for {studentName}
+              Prescription schedule for <strong className="text-[#0F1B33]">{studentName}</strong>
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-[6px] border border-[#E5E7EB] text-[#6B7280] hover:text-[#0F1B33] flex items-center justify-center text-[16px]"
+            className="w-8 h-8 rounded-xl border border-black/10 text-[#6B7280] hover:text-[#0F1B33] hover:bg-neutral-50 flex items-center justify-center text-[18px] transition-colors cursor-pointer"
           >
             ×
           </button>
@@ -118,9 +118,9 @@ export function ReviewModal({
         <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
           {/* Allergy Alert */}
           {validAllergies.length > 0 && (
-            <div className="p-3 rounded-[8px] bg-[#FFF5F5] border border-[#FEE2E2] text-[13px] font-sans">
-              <span className="font-semibold text-[#B91C1C]">Allergy Warning: </span>
-              <span className="text-[#B91C1C] font-medium">{validAllergies.join(", ")}</span>
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200/80 text-[13px] font-sans flex items-start gap-2 shadow-xs">
+              <span className="font-bold text-rose-800">Allergy Warning:</span>
+              <span className="text-rose-950 font-semibold">{validAllergies.join(", ")}</span>
             </div>
           )}
 
@@ -135,18 +135,18 @@ export function ReviewModal({
           </div>
 
           {/* Grouped Time Schedule */}
-          <div className="space-y-2 pt-2 border-t border-[#E5E7EB]">
+          <div className="space-y-2 pt-2 border-t border-black/[0.06]">
             <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
               DOSES BY TIME
             </div>
 
-            <div className="divide-y divide-[#E5E7EB] text-[13px] font-sans">
+            <div className="divide-y divide-black/[0.04] text-[13px] font-sans">
               {sortedSlots.map((slot) => (
                 <div key={slot.key} className="py-2.5 flex items-baseline justify-between gap-4">
                   <div className="font-medium text-[#0F1B33]">
                     {slot.dayLabel}, {slot.mealRelation} meal ({slot.timeStr}):
                   </div>
-                  <div className="text-right text-[#1D4ED8] font-semibold">
+                  <div className="text-right text-[#0F1B33] font-semibold bg-neutral-100 px-2 py-0.5 rounded-md">
                     {slot.tabletsSummary.join(", ")}
                   </div>
                 </div>
@@ -155,7 +155,7 @@ export function ReviewModal({
           </div>
 
           {/* Follow-up */}
-          <div className="pt-2 border-t border-[#E5E7EB] flex items-baseline justify-between text-[13px] font-sans">
+          <div className="pt-2 border-t border-black/[0.06] flex items-baseline justify-between text-[13px] font-sans">
             <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
               FOLLOW-UP DATE
             </span>
@@ -164,21 +164,25 @@ export function ReviewModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="pt-4 border-t border-[#E5E7EB] flex items-center justify-end gap-3">
+        <div className="pt-4 border-t border-black/[0.06] flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="h-10 px-5 rounded-[10px] text-[13px] font-medium text-[#6B7280] hover:text-[#0F1B33] cursor-pointer"
+            className="h-10 px-5 rounded-xl text-[13px] font-medium text-[#6B7280] hover:text-[#0F1B33] hover:bg-neutral-50 transition-colors cursor-pointer"
           >
-            Edit
+            Edit Schedule
           </button>
           <button
             type="button"
             onClick={onSubmit}
             disabled={isSubmitting}
-            className="h-10 px-6 rounded-[10px] bg-[#1D4ED8] text-white text-[14px] font-medium hover:bg-[#1E40AF] disabled:opacity-50 transition-colors cursor-pointer"
+            className="h-10 px-6 rounded-xl bg-[#0F1B33] text-white text-[13px] font-semibold hover:bg-[#1A2D54] disabled:opacity-50 active:scale-95 transition-all shadow-sm cursor-pointer flex items-center gap-2"
           >
-            {isSubmitting ? "Sending..." : "Submit and Send to Student"}
+            {isSubmitting ? (
+              <span>Authorizing &amp; Sending...</span>
+            ) : (
+              <span>Authorize &amp; Send to Student App</span>
+            )}
           </button>
         </div>
       </div>

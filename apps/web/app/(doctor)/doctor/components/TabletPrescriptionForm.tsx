@@ -49,6 +49,41 @@ const PROBLEM_OPTIONS = [
   "Other",
 ];
 
+const CLINICAL_PRESETS = [
+  {
+    icon: "🌡️",
+    label: "Viral Fever (3 Days)",
+    problems: ["Fever", "Body pain"],
+    tabletsPerDose: 1,
+    totalDoses: 3,
+    mealRelation: "after" as const,
+  },
+  {
+    icon: "🤧",
+    label: "Cold & Cough (3 Days)",
+    problems: ["Cold and cough", "Sore throat"],
+    tabletsPerDose: 1,
+    totalDoses: 3,
+    mealRelation: "after" as const,
+  },
+  {
+    icon: "💊",
+    label: "Gastritis Relief (3 Days)",
+    problems: ["Stomach pain"],
+    tabletsPerDose: 1,
+    totalDoses: 3,
+    mealRelation: "before" as const,
+  },
+  {
+    icon: "⚡",
+    label: "Acute Headache (2 Days)",
+    problems: ["Headache"],
+    tabletsPerDose: 1,
+    totalDoses: 2,
+    mealRelation: "after" as const,
+  },
+];
+
 export function TabletPrescriptionForm({
   selectedProblems,
   onToggleProblem,
@@ -68,6 +103,26 @@ export function TabletPrescriptionForm({
     groupIndex: number;
     doseIndex: number;
   } | null>(null);
+
+  // Helper to apply 1-click clinical presets
+  const handleApplyPreset = (preset: typeof CLINICAL_PRESETS[0]) => {
+    // 1. Ensure problems are selected
+    preset.problems.forEach((p) => {
+      if (!selectedProblems.includes(p)) onToggleProblem(p);
+    });
+
+    // 2. Configure primary tablet group
+    if (tabletGroups.length > 0) {
+      const relation = preset.mealRelation || "after";
+      const sched = generateDoses(preset.totalDoses, relation);
+      onUpdateTabletGroup(0, {
+        ...tabletGroups[0],
+        tabletsPerDose: preset.tabletsPerDose,
+        totalDoses: preset.totalDoses,
+        schedule: sched,
+      });
+    }
+  };
 
   // Helper to calculate initial sequential doses
   const generateDoses = (
@@ -221,10 +276,33 @@ export function TabletPrescriptionForm({
 
   return (
     <div className="w-full flex flex-col space-y-6 select-none font-sans text-[#0F1B33]">
+      {/* 0. 1-CLICK CLINICAL PRESETS (Doctor Speed Supercharger) */}
+      <div className="p-4 sm:p-5 rounded-2xl bg-white border border-black/[0.06] shadow-[0_2px_10px_rgba(15,27,51,0.03)] flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280] flex items-center gap-1.5">
+            <span>⚡ QUICK CLINICAL PRESETS</span>
+          </div>
+          <span className="text-[11px] text-[#6B7280] hidden sm:inline">1-click symptoms &amp; dosing setup</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {CLINICAL_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => handleApplyPreset(preset)}
+              className="h-9 px-3.5 rounded-xl text-[12px] font-medium bg-neutral-50 hover:bg-neutral-100 hover:border-black/20 active:scale-95 text-[#0F1B33] border border-black/10 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <span>{preset.icon}</span>
+              <span>{preset.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* 1. PROBLEM SECTION */}
-      <div>
-        <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-2.5">
-          PROBLEM
+      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-black/[0.06] shadow-[0_2px_10px_rgba(15,27,51,0.03)]">
+        <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-3">
+          PRIMARY SYMPTOMS / PROBLEM
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -235,10 +313,10 @@ export function TabletPrescriptionForm({
                 key={prob}
                 type="button"
                 onClick={() => onToggleProblem(prob)}
-                className={`h-8 px-3 rounded-[6px] text-[13px] font-medium transition-colors cursor-pointer border ${
+                className={`h-9 px-3.5 rounded-xl text-[13px] font-medium transition-all active:scale-95 cursor-pointer border ${
                   isSelected
-                    ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
-                    : "bg-white text-[#0F1B33] border-[#E5E7EB] hover:bg-slate-50"
+                    ? "bg-[#0F1B33] text-white border-[#0F1B33] shadow-sm"
+                    : "bg-white text-[#0F1B33] border-black/10 hover:bg-neutral-50"
                 }`}
               >
                 {prob}
@@ -249,28 +327,26 @@ export function TabletPrescriptionForm({
 
         {/* Text field if 'Other' is selected */}
         {selectedProblems.includes("Other") && (
-          <div className="mt-2.5 max-w-[400px]">
+          <div className="mt-3 max-w-[420px]">
             <input
               type="text"
-              placeholder="Specify problem description..."
+              placeholder="Specify clinical description..."
               value={otherProblemText}
               onChange={(e) => onChangeOtherText(e.target.value)}
-              className="w-full h-8 px-3 text-[13px] border border-[#E5E7EB] rounded-[6px] text-[#0F1B33] placeholder-[#9CA3AF] focus:outline-none focus:border-[#1D4ED8]"
+              className="w-full h-9 px-3.5 text-[13px] border border-black/10 rounded-xl bg-neutral-50/50 text-[#0F1B33] placeholder-[#9CA3AF] focus:outline-none focus:ring-1 focus:ring-black"
             />
           </div>
         )}
       </div>
 
-      <div className="border-t border-[#E5E7EB]" />
-
       {/* 2. TABLETS SECTION (Tablet 1 to Tablet 4) */}
-      <div className="space-y-6">
+      <div className="space-y-4">
         <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
-          TABLETS
+          MEDICATION SCHEDULE
         </div>
 
         {tabletGroups.map((group, groupIdx) => (
-          <div key={group.id} className="space-y-4 pt-1">
+          <div key={group.id} className="p-5 sm:p-6 rounded-2xl bg-white border border-black/[0.06] shadow-[0_2px_12px_rgba(15,27,51,0.03)] space-y-4">
             {/* Header: Label ("Tablet 1") + Optional Remove */}
             <div className="flex items-center justify-between">
               <h3 className="font-serif text-[18px] font-bold text-[#0F1B33]">

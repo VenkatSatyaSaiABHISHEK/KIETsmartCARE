@@ -40,34 +40,39 @@ export function StudentCard({ student, recentVisits = [] }: StudentCardProps) {
 
   return (
     <div className="w-full flex flex-col space-y-6 select-none">
-      {/* 1. Soft Shaded Panel (Faint blue gradient, 20px radius, wide shadow) */}
-      <div className="p-7 rounded-[20px] bg-gradient-to-b from-[#F0F7FF] to-white shadow-[0_14px_36px_rgba(15,27,51,0.08),0_2px_6px_rgba(15,27,51,0.04)] flex flex-col">
+      {/* 1. Soft Elevated Clinical Passport Panel */}
+      <div className="p-6 sm:p-7 rounded-2xl bg-white border border-black/[0.06] shadow-[0_4px_20px_rgba(15,27,51,0.04),0_1px_3px_rgba(15,27,51,0.02)] flex flex-col transition-shadow hover:shadow-[0_8px_30px_rgba(15,27,51,0.06),0_2px_4px_rgba(15,27,51,0.02)]">
         {/* Photo + Name + Roll */}
-        <div className="flex items-center gap-4 mb-6">
+        <div className="flex items-center gap-4 mb-5">
           {student.avatar_url ? (
             <img
               src={student.avatar_url}
               alt={student.name}
-              className="w-16 h-16 rounded-[16px] object-cover bg-[#E5E7EB] shrink-0"
+              className="w-16 h-16 rounded-2xl object-cover bg-neutral-100 border border-black/[0.06] shadow-sm shrink-0"
             />
           ) : (
-            <div className="w-16 h-16 rounded-[16px] bg-[#E5E7EB] text-[#0F1B33] font-serif text-[20px] font-bold flex items-center justify-center shrink-0">
+            <div className="w-16 h-16 rounded-2xl bg-neutral-100 text-[#0F1B33] font-serif text-[22px] font-bold flex items-center justify-center shrink-0 border border-black/[0.06] shadow-sm">
               {initials}
             </div>
           )}
 
           <div className="min-w-0">
-            <h2 className="font-serif text-[28px] font-normal leading-tight text-[#0F1B33] tracking-tight truncate">
+            <h2 className="font-serif text-[26px] sm:text-[28px] font-semibold leading-tight text-[#0F1B33] tracking-tight truncate">
               {student.name}
             </h2>
-            <div className="font-mono text-[13px] text-[#6B7280] tabular-nums mt-0.5">
-              {student.roll_number}
+            <div className="flex items-center gap-2 mt-1">
+              <span className="font-mono text-[12px] font-semibold text-[#0F1B33] bg-neutral-100 px-2 py-0.5 rounded-md tabular-nums border border-neutral-200">
+                {student.roll_number}
+              </span>
+              <span className="text-[11px] font-medium text-neutral-500">
+                {residenceLabel}
+              </span>
             </div>
           </div>
         </div>
 
-        {/* Key-Value Details with Hairline Dividers */}
-        <div className="divide-y divide-[#E5E7EB] text-[13px] font-sans">
+        {/* Key-Value Details with Soft Hairline Dividers */}
+        <div className="divide-y divide-black/[0.04] text-[13px] font-sans">
           {student.branch && (
             <div className="py-2.5 flex justify-between items-baseline gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] shrink-0">
@@ -85,7 +90,7 @@ export function StudentCard({ student, recentVisits = [] }: StudentCardProps) {
                 YEAR
               </span>
               <span className="text-[#0F1B33] font-medium text-right tabular-nums">
-                {student.year}
+                {student.year}th Year
               </span>
             </div>
           )}
@@ -95,21 +100,9 @@ export function StudentCard({ student, recentVisits = [] }: StudentCardProps) {
               RESIDENCE
             </span>
             <span className="text-[#0F1B33] font-medium text-right">
-              {residenceLabel}
+              {residenceLabel} {roomValue ? `· Room ${roomValue}` : ""}
             </span>
           </div>
-
-          {/* Hide room completely if empty or if Day Scholar */}
-          {residenceLabel === "Hostler" && roomValue && (
-            <div className="py-2.5 flex justify-between items-baseline gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] shrink-0">
-                ROOM
-              </span>
-              <span className="text-[#0F1B33] font-medium text-right">
-                {roomValue}
-              </span>
-            </div>
-          )}
 
           {student.phone && (
             <div className="py-2.5 flex justify-between items-baseline gap-2">
@@ -123,19 +116,28 @@ export function StudentCard({ student, recentVisits = [] }: StudentCardProps) {
           )}
         </div>
 
-        {/* Allergy Line in Red Serif (Only shown when allergies exist) */}
+        {/* High-Impact Allergy Alert Banner with Pulse Beacon */}
         {validAllergies.length > 0 && (
-          <div className="mt-4 pt-3 border-t border-[#E5E7EB]">
-            <div className="font-serif text-[15px] font-semibold text-[#B91C1C]">
-              Allergy: {validAllergies.join(", ")}
+          <div className="mt-4 p-3.5 rounded-xl bg-rose-50/90 border border-rose-200 flex items-start gap-2.5 shadow-sm">
+            <span className="relative flex h-2.5 w-2.5 mt-1 shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-600" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-rose-800">
+                KNOWN CLINICAL ALLERGY
+              </div>
+              <div className="text-[13px] font-semibold text-rose-950 mt-0.5 truncate">
+                {validAllergies.join(", ")}
+              </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* 2. Recent Visits (Plain White, Small-caps header, max 2 visits) */}
-      <div>
-        <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-2.5">
+      {/* 2. Recent Visits (Soft Card with Subtle Badges) */}
+      <div className="p-6 rounded-2xl bg-white border border-black/[0.06] shadow-[0_2px_8px_rgba(15,27,51,0.03)]">
+        <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-3">
           RECENT VISITS
         </div>
 
@@ -144,13 +146,18 @@ export function StudentCard({ student, recentVisits = [] }: StudentCardProps) {
             No previous campus visits on record.
           </div>
         ) : (
-          <div className="divide-y divide-[#E5E7EB] text-[13px] font-sans">
-            {recentVisits.slice(0, 2).map((v) => (
-              <div key={v.id} className="py-2 flex items-center justify-between text-[#0F1B33]">
-                <span>
-                  {v.date}, {v.problem_category}
-                </span>
-                <span className="text-[#6B7280] capitalize font-medium">
+          <div className="divide-y divide-black/[0.04] text-[13px] font-sans">
+            {recentVisits.slice(0, 3).map((v) => (
+              <div key={v.id} className="py-2.5 flex items-center justify-between text-[#0F1B33]">
+                <div className="min-w-0">
+                  <div className="font-medium text-[#0F1B33] truncate">
+                    {v.problem_category}
+                  </div>
+                  <div className="text-[11px] font-mono text-[#6B7280] mt-0.5">
+                    {v.date}
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-700 capitalize shrink-0">
                   {v.outcome}
                 </span>
               </div>

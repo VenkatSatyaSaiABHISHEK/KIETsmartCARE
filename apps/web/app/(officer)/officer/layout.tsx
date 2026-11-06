@@ -8,7 +8,7 @@ export default function OfficerLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-white text-[#0F1B33] antialiased flex flex-col font-sans">
+    <div className="min-h-screen bg-[#FAF9F5] text-[#0F1B33] antialiased flex flex-col font-sans selection:bg-[#E8E6DF]">
       {/* 1. Shared Masthead rendered ONCE for all officer routes */}
       <OfficerMasthead />
 

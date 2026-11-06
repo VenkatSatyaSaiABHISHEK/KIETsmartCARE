@@ -504,10 +504,16 @@ function DoctorPortalContent() {
           )}
         </div>
 
-        {/* Quiet Timer: "In consultation 02:14" */}
-        <div className="font-serif text-[18px] text-[#0F1B33] tabular-nums whitespace-nowrap self-end sm:self-auto">
-          In consultation{" "}
-          <span className="font-medium text-[#0F1B33] ml-1">
+        {/* Living Consultation Session Indicator */}
+        <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-white border border-black/[0.06] shadow-sm self-end sm:self-auto">
+          <span className="relative flex h-2.5 w-2.5">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600" />
+          </span>
+          <span className="text-[13px] font-sans font-medium text-neutral-600">
+            Consultation Active
+          </span>
+          <span className="font-mono text-[14px] font-bold text-[#0F1B33] tabular-nums bg-neutral-100 px-2 py-0.5 rounded-md">
             {formatTimer(consultationSeconds)}
           </span>
         </div>

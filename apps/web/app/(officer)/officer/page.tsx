@@ -467,10 +467,18 @@ export default function OfficerOverviewPage() {
 
         {/* 2. STATUS BAND (Three soft shaded boxes) */}
         <div className="order-3 md:order-2 grid grid-cols-1 md:grid-cols-3 gap-5 shrink-0">
-          {/* Card 1: NEEDS ACTION (Faint rose tint) */}
-          <div className="p-5 rounded-[20px] bg-[#FFF5F5] shadow-[0_14px_36px_rgba(15,27,51,0.06),0_2px_6px_rgba(15,27,51,0.03)] flex flex-col justify-between min-h-[115px]">
-            <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
-              NEEDS ACTION
+          {/* Card 1: NEEDS ACTION (Soft Rose Elevation) */}
+          <div className="p-5 sm:p-6 rounded-2xl bg-white border border-rose-200/60 shadow-[0_4px_16px_rgba(15,27,51,0.03)] flex flex-col justify-between min-h-[120px] hover:-translate-y-0.5 transition-transform">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+                NEEDS ATTENTION
+              </div>
+              {(dashboard?.needs_action.open_alerts || 0) > 0 && (
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-600" />
+                </span>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-4 mt-2">
               <div>
@@ -480,15 +488,15 @@ export default function OfficerOverviewPage() {
                   <div
                     className={`font-serif text-[clamp(28px,3vw,38px)] leading-none tabular-nums lining-nums ${
                       (dashboard?.needs_action.open_alerts || 0) > 0
-                        ? "text-[#B91C1C] font-semibold"
+                        ? "text-rose-600 font-bold"
                         : "text-[#0F1B33]"
                     }`}
                   >
                     {dashboard?.needs_action.open_alerts ?? 0}
                   </div>
                 )}
-                <div className="text-[12px] font-sans text-[#6B7280] mt-1">
-                  Open alerts
+                <div className="text-[12px] font-medium text-neutral-500 mt-1.5">
+                  Open adherence alerts
                 </div>
               </div>
               <div>
@@ -499,75 +507,88 @@ export default function OfficerOverviewPage() {
                     {dashboard?.needs_action.no_response ?? 0}
                   </div>
                 )}
-                <div className="text-[12px] font-sans text-[#6B7280] mt-1">
-                  No response
+                <div className="text-[12px] font-medium text-neutral-500 mt-1.5">
+                  Unresponsive cases
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Card 2: UNDER TREATMENT (Faint blue tint) */}
-          <div className="p-5 rounded-[20px] bg-[#F0F7FF] shadow-[0_14px_36px_rgba(15,27,51,0.06),0_2px_6px_rgba(15,27,51,0.03)] flex flex-col justify-between min-h-[115px]">
-            <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
-              UNDER TREATMENT
+          {/* Card 2: UNDER TREATMENT (Soft Blue Elevation) */}
+          <div className="p-5 sm:p-6 rounded-2xl bg-white border border-black/[0.06] shadow-[0_4px_16px_rgba(15,27,51,0.03)] flex flex-col justify-between min-h-[120px] hover:-translate-y-0.5 transition-transform">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+                UNDER ACTIVE TREATMENT
+              </div>
+              {dashboard?.under_treatment.doses_due && dashboard.under_treatment.doses_due > 0 ? (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/60">
+                  {Math.round(
+                    ((dashboard.under_treatment.doses_confirmed ?? 0) /
+                      (dashboard.under_treatment.doses_due || 1)) *
+                      100
+                  )}% Adherence
+                </span>
+              ) : null}
             </div>
             <div className="grid grid-cols-2 gap-4 mt-2">
               <div>
                 {isLoading && !dashboard ? (
                   <MetricSkeleton width="w-14" />
                 ) : (
-                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-[#0F1B33] tabular-nums lining-nums">
+                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-[#0F1B33] tabular-nums lining-nums font-semibold">
                     {dashboard?.under_treatment.active ?? 0}
                   </div>
                 )}
-                <div className="text-[12px] font-sans text-[#6B7280] mt-1">
-                  Active treatments
+                <div className="text-[12px] font-medium text-neutral-500 mt-1.5">
+                  Active student courses
                 </div>
               </div>
               <div>
                 {isLoading && !dashboard ? (
                   <MetricSkeleton width="w-20" />
                 ) : (
-                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-[#0F1B33] tabular-nums lining-nums flex items-baseline">
+                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-[#0F1B33] tabular-nums lining-nums flex items-baseline font-semibold">
                     <span>{dashboard?.under_treatment.doses_confirmed ?? 0}</span>
-                    <span className="text-[18px] text-[#6B7280] font-normal mx-1">of</span>
-                    <span>{dashboard?.under_treatment.doses_due ?? 0}</span>
+                    <span className="text-[18px] text-[#6B7280] font-normal mx-1">/</span>
+                    <span className="text-[20px] text-neutral-400 font-normal">
+                      {dashboard?.under_treatment.doses_due ?? 0}
+                    </span>
                   </div>
                 )}
-                <div className="text-[12px] font-sans text-[#6B7280] mt-1">
-                  Doses confirmed {periodCaption}
+                <div className="text-[12px] font-medium text-neutral-500 mt-1.5">
+                  Doses verified {periodCaption}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Card 3: THIS PERIOD (Faint grey tint) */}
-          <div className="p-5 rounded-[20px] bg-[#F9FAFB] shadow-[0_14px_36px_rgba(15,27,51,0.06),0_2px_6px_rgba(15,27,51,0.03)] flex flex-col justify-between min-h-[115px]">
+          {/* Card 3: THIS PERIOD (Soft Neutral Elevation) */}
+          <div className="p-5 sm:p-6 rounded-2xl bg-white border border-black/[0.06] shadow-[0_4px_16px_rgba(15,27,51,0.03)] flex flex-col justify-between min-h-[120px] hover:-translate-y-0.5 transition-transform">
             <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
-              THIS PERIOD
+              OUTCOMES ({periodCaption.toUpperCase()})
             </div>
             <div className="grid grid-cols-3 gap-2 mt-2">
               <div>
                 {isLoading && !dashboard ? (
                   <MetricSkeleton width="w-10" />
                 ) : (
-                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-[#0F1B33] tabular-nums lining-nums">
+                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-[#0F1B33] tabular-nums lining-nums font-semibold">
                     {dashboard?.this_period.students_seen ?? 0}
                   </div>
                 )}
-                <div className="text-[12px] font-sans text-[#6B7280] mt-1">
-                  Students seen
+                <div className="text-[12px] font-medium text-neutral-500 mt-1.5">
+                  Evaluated
                 </div>
               </div>
               <div>
                 {isLoading && !dashboard ? (
                   <MetricSkeleton width="w-10" />
                 ) : (
-                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-[#0F1B33] tabular-nums lining-nums">
+                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-emerald-600 tabular-nums lining-nums font-semibold">
                     {dashboard?.this_period.recovered ?? 0}
                   </div>
                 )}
-                <div className="text-[12px] font-sans text-[#6B7280] mt-1">
+                <div className="text-[12px] font-medium text-neutral-500 mt-1.5">
                   Recovered
                 </div>
               </div>
@@ -575,12 +596,12 @@ export default function OfficerOverviewPage() {
                 {isLoading && !dashboard ? (
                   <MetricSkeleton width="w-10" />
                 ) : (
-                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-[#0F1B33] tabular-nums lining-nums">
+                  <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-neutral-600 tabular-nums lining-nums font-semibold">
                     {dashboard?.this_period.not_recovered ?? 0}
                   </div>
                 )}
-                <div className="text-[12px] font-sans text-[#6B7280] mt-1">
-                  Not recovered
+                <div className="text-[12px] font-medium text-neutral-500 mt-1.5">
+                  Ongoing
                 </div>
               </div>
             </div>

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
 import { Menu, X, LayoutDashboard, Bell, Users, BarChart3, ChevronRight, Search } from "lucide-react";
 
 export function OfficerMasthead() {
@@ -72,30 +73,30 @@ export function OfficerMasthead() {
   return (
     <>
       {/* Sticky Top Masthead */}
-      <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md select-none shrink-0 border-b border-[#E5E7EB] shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-10 lg:px-[72px] h-[60px] flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 w-full bg-[#FAF9F5]/90 backdrop-blur-xl select-none shrink-0 border-b border-black/[0.06] shadow-[0_1px_3px_rgba(15,27,51,0.03),0_6px_16px_-4px_rgba(15,27,51,0.02)]">
+        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-10 lg:px-[72px] h-[64px] flex items-center justify-between gap-4">
           {/* Left: Brand Icon & Navigation Links */}
           <div className="flex items-center gap-6 lg:gap-8">
             <Link
               href="/officer"
-              className="flex items-center gap-2.5 hover:opacity-90 shrink-0"
+              className="flex items-center gap-2.5 hover:opacity-90 transition-opacity shrink-0 group"
               title="KIET Smart Care - Health Officer Portal"
             >
               <img
                 src="/logo.png"
                 alt="KIET Care Logo"
-                className="h-8 w-8 rounded-lg object-contain shadow-sm border border-black/5"
+                className="h-8 w-8 rounded-lg object-contain shadow-sm border border-black/5 group-hover:scale-105 transition-transform"
               />
               <span className="hidden md:inline font-serif text-[17px] font-semibold text-[#0F1B33] tracking-tight">
                 KIET Smart Care
               </span>
-              <span className="inline-flex md:hidden text-[11px] font-semibold tracking-wider uppercase text-neutral-500 bg-neutral-100 px-2 py-0.5 rounded-full">
+              <span className="inline-flex md:hidden text-[11px] font-semibold tracking-wider uppercase text-neutral-600 bg-black/[0.04] px-2 py-0.5 rounded-full border border-black/[0.04]">
                 Officer
               </span>
             </Link>
 
-            {/* Desktop Navigation */}
-            <nav className="hidden sm:flex items-center gap-6 h-[60px]">
+            {/* Desktop Navigation with Sliding Pill Indicator */}
+            <nav className="hidden sm:flex items-center gap-2 h-[64px]">
               {navLinks.map((link) => {
                 const isActive =
                   link.href === "/officer"
@@ -106,16 +107,26 @@ export function OfficerMasthead() {
                   <Link
                     key={link.href}
                     href={link.href}
-                    className={`relative flex items-center h-full text-[14px] transition-colors ${
+                    className={`relative flex items-center h-10 px-3.5 rounded-xl text-[14px] transition-colors ${
                       isActive
-                        ? "text-[#0F1B33] font-medium after:absolute after:bottom-0 after:left-0 after:right-0 after:h-[2px] after:bg-[#0F1B33]"
-                        : "text-[#6B7280] hover:text-[#0F1B33]"
+                        ? "text-[#0F1B33] font-semibold"
+                        : "text-[#6B7280] hover:text-[#0F1B33] hover:bg-black/[0.02]"
                     }`}
                   >
-                    <span>{link.label}</span>
+                    {isActive && (
+                      <motion.div
+                        layoutId="activeOfficerTab"
+                        transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                        className="absolute inset-0 bg-white rounded-xl shadow-[0_2px_8px_rgba(15,27,51,0.06),0_1px_2px_rgba(15,27,51,0.04)] border border-black/[0.06] -z-10"
+                      />
+                    )}
+                    <span className="relative z-10">{link.label}</span>
                     {link.count > 0 && (
-                      <span className="ml-1 px-1.5 py-0.2 rounded-full bg-red-100 text-[11px] font-bold text-[#B91C1C] tabular-nums">
-                        {link.count}
+                      <span className="relative ml-2 flex items-center z-10">
+                        <span className="absolute -inset-0.5 rounded-full bg-rose-500 opacity-75 animate-ping" />
+                        <span className="relative px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold tabular-nums shadow-sm">
+                          {link.count}
+                        </span>
                       </span>
                     )}
                   </Link>
@@ -129,22 +140,22 @@ export function OfficerMasthead() {
             <div className="relative hidden md:block w-64">
               <input
                 type="text"
-                placeholder="Search roll number or name"
+                placeholder="Search roll number or name..."
                 value={searchVal}
                 onChange={(e) => setSearchVal(e.target.value)}
                 onKeyDown={handleSearchKeyDown}
-                className="w-full h-8 pl-3 pr-3 text-[13px] bg-white border border-[#E5E7EB] rounded-[6px] text-[#0F1B33] placeholder-[#9CA3AF] focus:outline-none focus:ring-1 focus:ring-[#0F1B33]"
+                className="w-full h-8 pl-3 pr-3 text-[13px] bg-white border border-black/10 rounded-xl text-[#0F1B33] placeholder-[#9CA3AF] shadow-sm focus:outline-none focus:ring-1 focus:ring-black/30 transition-all"
               />
             </div>
 
-            <span className="hidden lg:inline text-[13px] font-sans text-[#0F1B33] whitespace-nowrap">
+            <span className="hidden lg:inline text-[13px] font-medium text-[#0F1B33] whitespace-nowrap">
               {officerName}
             </span>
 
             <button
               type="button"
               onClick={handleSignOut}
-              className="hidden sm:inline-flex h-7 px-3 items-center text-[12px] font-sans font-medium text-[#0F1B33] bg-white border border-[#E5E7EB] rounded-[6px] hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex h-8 px-3.5 items-center text-[12px] font-sans font-medium text-[#0F1B33] bg-white border border-black/10 rounded-xl shadow-sm hover:bg-neutral-50 active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
             >
               Sign out
             </button>
@@ -154,84 +165,95 @@ export function OfficerMasthead() {
               type="button"
               onClick={() => setIsMobileMenuOpen((prev) => !prev)}
               aria-label="Toggle navigation menu"
-              className="sm:hidden flex h-9 w-9 items-center justify-center rounded-lg border border-black/10 bg-neutral-50 text-neutral-800 hover:bg-neutral-100 transition-colors"
+              className="sm:hidden flex h-9 w-9 items-center justify-center rounded-xl border border-black/10 bg-white shadow-sm text-neutral-800 hover:bg-neutral-50 active:scale-95 transition-all"
             >
               {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
         </div>
 
-        {/* Mobile Dropdown Drawer */}
-        {isMobileMenuOpen && (
-          <div className="sm:hidden w-full border-t border-[#E5E7EB] bg-white px-4 py-3 shadow-lg flex flex-col gap-2 animate-in slide-in-from-top-2 duration-200">
-            {/* Mobile Quick Search */}
-            <div className="relative w-full mb-1">
-              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-neutral-400" />
-              <input
-                type="text"
-                placeholder="Search roll number or student name..."
-                value={searchVal}
-                onChange={(e) => setSearchVal(e.target.value)}
-                onKeyDown={handleSearchKeyDown}
-                className="w-full h-8 pl-8 pr-3 text-[12px] bg-neutral-50 border border-neutral-200 rounded-lg text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-black"
-              />
-            </div>
-
-            {/* Officer Profile & Sign out */}
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-100">
-              <div className="text-[12px] font-semibold text-neutral-900">
-                {officerName}
-                <span className="block text-[10px] font-normal text-neutral-500">Surveillance Officer</span>
+        {/* Mobile Dropdown Drawer with Spring Entrance */}
+        <AnimatePresence>
+          {isMobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+              className="sm:hidden w-full border-t border-black/[0.06] bg-[#FAF9F5] px-4 py-3 shadow-xl flex flex-col gap-2 overflow-hidden"
+            >
+              {/* Mobile Quick Search */}
+              <div className="relative w-full mb-1">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-neutral-400" />
+                <input
+                  type="text"
+                  placeholder="Search roll number or student name..."
+                  value={searchVal}
+                  onChange={(e) => setSearchVal(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  className="w-full h-8 pl-8 pr-3 text-[12px] bg-white border border-black/10 rounded-xl text-neutral-800 placeholder-neutral-400 shadow-sm focus:outline-none focus:ring-1 focus:ring-black"
+                />
               </div>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="text-[11px] font-medium text-red-600 bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-md transition-colors"
-              >
-                Sign out
-              </button>
-            </div>
 
-            {/* Navigation items */}
-            {navLinks.map((link) => {
-              const Icon = link.icon;
-              const isActive =
-                link.href === "/officer"
-                  ? pathname === "/officer"
-                  : pathname.startsWith(link.href);
-
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className={`flex items-center justify-between px-3 py-2 rounded-lg text-[13px] transition-colors ${
-                    isActive
-                      ? "bg-neutral-100 font-semibold text-neutral-900"
-                      : "text-neutral-700 hover:bg-neutral-50"
-                  }`}
+              {/* Officer Profile & Sign out */}
+              <div className="flex items-center justify-between pb-2 border-b border-black/[0.06]">
+                <div className="text-[12px] font-semibold text-neutral-900">
+                  {officerName}
+                  <span className="block text-[10px] font-normal text-neutral-500">Surveillance Officer</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="text-[11px] font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition-colors"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Icon className={`h-4 w-4 ${isActive ? "text-neutral-900" : "text-neutral-400"}`} />
-                    <span>{link.label}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {link.count > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-red-100 text-[10px] font-bold text-red-700 tabular-nums">
-                        {link.count}
-                      </span>
-                    )}
-                    <ChevronRight className="h-4 w-4 text-neutral-300" />
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        )}
+                  Sign out
+                </button>
+              </div>
+
+              {/* Navigation items */}
+              {navLinks.map((link) => {
+                const Icon = link.icon;
+                const isActive =
+                  link.href === "/officer"
+                    ? pathname === "/officer"
+                    : pathname.startsWith(link.href);
+
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl text-[13px] transition-all ${
+                      isActive
+                        ? "bg-white font-semibold text-neutral-900 shadow-sm border border-black/[0.06]"
+                        : "text-neutral-700 hover:bg-white/60"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Icon className={`h-4 w-4 ${isActive ? "text-[#0F1B33]" : "text-neutral-400"}`} />
+                      <span>{link.label}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {link.count > 0 && (
+                        <span className="relative flex items-center">
+                          <span className="absolute -inset-0.5 rounded-full bg-rose-500 opacity-75 animate-ping" />
+                          <span className="relative px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold tabular-nums">
+                            {link.count}
+                          </span>
+                        </span>
+                      )}
+                      <ChevronRight className="h-4 w-4 text-neutral-300" />
+                    </div>
+                  </Link>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       {/* Mobile Bottom Tab Bar */}
-      <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#E5E7EB] flex items-center justify-around h-[52px] select-none shadow-[0_-2px_10px_rgba(0,0,0,0.03)]">
+      <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FAF9F5]/95 backdrop-blur-md border-t border-black/[0.06] flex items-center justify-around h-[56px] select-none shadow-[0_-2px_12px_rgba(0,0,0,0.04)]">
         {navLinks.map((link) => {
           const isActive =
             link.href === "/officer"
@@ -242,20 +264,23 @@ export function OfficerMasthead() {
             <Link
               key={link.href}
               href={link.href}
-              className={`flex-1 flex flex-col items-center justify-center h-full text-[12px] font-sans relative ${
+              className={`flex-1 flex flex-col items-center justify-center h-full text-[12px] font-sans relative transition-colors ${
                 isActive
-                  ? "text-[#0F1B33] font-medium after:absolute after:top-0 after:left-4 after:right-4 after:h-[2px] after:bg-[#0F1B33]"
-                  : "text-[#6B7280]"
+                  ? "text-[#0F1B33] font-semibold"
+                  : "text-[#6B7280] hover:text-[#0F1B33]"
               }`}
             >
               <div className="flex items-center gap-1">
                 <span>{link.label}</span>
                 {link.count > 0 && (
-                  <span className="text-[10px] font-bold text-[#B91C1C] tabular-nums">
+                  <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold tabular-nums shadow-sm">
                     {link.count}
                   </span>
                 )}
               </div>
+              {isActive && (
+                <div className="absolute bottom-1 w-6 h-[2.5px] rounded-full bg-[#0F1B33]" />
+              )}
             </Link>
           );
         })}
