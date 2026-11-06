@@ -103,11 +103,27 @@ export default function PinLoginPage() {
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="w-full flex flex-col items-center"
             >
-              {/* Claude Style Warm Header */}
+              {/* Claude Style Warm Header with Editorial Calligraphy Animation */}
               <div className="text-center mb-9">
-                <h1 className="text-[38px] sm:text-[46px] font-normal leading-tight text-[#1F1E1D] font-serif tracking-[-0.025em]">
-                  Who are{" "}
-                  <span className="relative inline-block font-normal">
+                <motion.h1
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                  className="text-[38px] sm:text-[46px] font-normal leading-tight text-[#1F1E1D] font-serif tracking-[-0.025em]"
+                >
+                  <motion.span
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.5, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+                  >
+                    Who are{" "}
+                  </motion.span>
+                  <motion.span
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.5, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="relative inline-block font-normal"
+                  >
                     <span className="italic font-serif">you?</span>
                     <svg
                       viewBox="0 0 92 18"
@@ -115,26 +131,44 @@ export default function PinLoginPage() {
                       xmlns="http://www.w3.org/2000/svg"
                       className="absolute -bottom-1 left-0 w-full h-[14px] pointer-events-none overflow-visible"
                     >
-                      {/* Subtle elegant hand-drawn accent line */}
-                      <path
+                      {/* Smooth hand-drawn ink stroke under "you?" */}
+                      <motion.path
                         d="M 2,10 C 24,12 52,11 72,8"
                         stroke="#D97757"
                         strokeWidth="1.8"
                         strokeLinecap="round"
+                        initial={{ pathLength: 0, opacity: 0 }}
+                        animate={{ pathLength: 1, opacity: 1 }}
+                        transition={{
+                          pathLength: { duration: 0.65, delay: 0.45, ease: [0.16, 1, 0.3, 1] },
+                          opacity: { duration: 0.2, delay: 0.45 },
+                        }}
                       />
-                      {/* Crisp delicate little cross (+) under 'u' */}
-                      <path
+                      {/* Crisp delicate little cross (+) drawing under 'u' */}
+                      <motion.path
                         d="M 77,4 L 85,12 M 85,4 L 77,12"
                         stroke="#D97757"
                         strokeWidth="1.6"
                         strokeLinecap="round"
+                        initial={{ pathLength: 0, opacity: 0, scale: 0.8 }}
+                        animate={{ pathLength: 1, opacity: 1, scale: 1 }}
+                        transition={{
+                          pathLength: { duration: 0.4, delay: 0.85, ease: "easeOut" },
+                          opacity: { duration: 0.3, delay: 0.85 },
+                          scale: { duration: 0.4, delay: 0.85, ease: [0.34, 1.56, 0.64, 1] },
+                        }}
                       />
                     </svg>
-                  </span>
-                </h1>
-                <p className="mt-3 text-[15px] text-[#666664] font-normal tracking-tight">
+                  </motion.span>
+                </motion.h1>
+                <motion.p
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, delay: 0.65, ease: "easeOut" }}
+                  className="mt-3 text-[15px] text-[#666664] font-normal tracking-tight"
+                >
                   Select your role to continue.
-                </p>
+                </motion.p>
               </div>
 
               <RoleSelector onSelectRole={handleSelectRole} />
