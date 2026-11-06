@@ -245,15 +245,14 @@ export class ReminderEngine {
                 android: {
                   channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
                   importance: AndroidImportance.HIGH,
-                  category: AndroidCategory.ALARM,
+                  category: AndroidCategory.CALL, // Highest priority on Samsung/Android 14 to wake screen
                   sound: 'chime_reminder',
+                  lightUpScreen: true,
                   fullScreenAction: {
                     id: 'default',
-                    launchActivity: 'default',
                   },
                   pressAction: {
                     id: 'default',
-                    launchActivity: 'default',
                   },
                   visibility: AndroidVisibility.PUBLIC,
                   autoCancel: false,
@@ -404,15 +403,14 @@ export class ReminderEngine {
                 android: {
                   channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
                   importance: AndroidImportance.HIGH,
-                  category: AndroidCategory.ALARM,
+                  category: AndroidCategory.CALL, // Highest wakeup privilege on Samsung One UI
                   sound: 'chime_reminder',
+                  lightUpScreen: true,
                   fullScreenAction: {
                     id: 'default',
-                    launchActivity: 'default',
                   },
                   pressAction: {
                     id: 'default',
-                    launchActivity: 'default',
                   },
                   visibility: AndroidVisibility.PUBLIC,
                   autoCancel: false,
@@ -427,13 +425,15 @@ export class ReminderEngine {
                 },
               }
             );
+            // Return early on Android so Expo notifications does not compete or override the full-screen intent
+            return;
           }
         } catch (notifErr) {
           console.warn('Test alarm Notifee error:', notifErr);
         }
       }
 
-      // 2. Standard Expo Notification Trigger
+      // 2. Standard Expo Notification Trigger (acting as fallback on iOS/Web or non-Notifee devices)
       await Notifications.scheduleNotificationAsync({
         identifier: testId,
         content: {
