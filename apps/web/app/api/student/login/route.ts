@@ -99,8 +99,8 @@ export async function POST(req: NextRequest) {
       full_name: student.name,
       email: `${cleanRoll.toLowerCase()}@kiet.edu`,
       is_first_login: isFirstLogin,
-      has_consented: false, // New mobile device always checks permissions
-      has_completed_setup: true,
+      has_consented: true,
+      has_completed_setup: false, // New mobile device requires system & permissions analyzer
     };
 
     return NextResponse.json(

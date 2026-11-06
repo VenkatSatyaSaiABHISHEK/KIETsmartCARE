@@ -1,6 +1,8 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StudentSession } from '../types/student';
 import { supabase, getSecureSession, setSecureSession, clearSecureSession, registerDevicePushToken } from './supabase';
 import { ReminderEngine } from './reminder-engine';
+import { StudentApi } from './student-api';
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 
@@ -35,6 +37,9 @@ export class AuthService {
     }
 
     try {
+      // 0. Purge any stale cache from a previous student account
+      await StudentApi.clearAllCache();
+
       // 1. Try secure Backend API proxy
       try {
         const res = await fetch(`${API_BASE_URL}/api/student/login`, {
@@ -47,6 +52,9 @@ export class AuthService {
 
         if (res.ok && data.success && data.session) {
           const session: StudentSession = data.session;
+          const isSetupVerified = await AsyncStorage.getItem(`KIET_SETUP_VERIFIED_${cleanRoll}`);
+          session.has_completed_setup = isSetupVerified === 'true';
+
           await setSecureSession(JSON.stringify(session));
 
           // Register push token if available
@@ -85,6 +93,7 @@ export class AuthService {
       }
 
       const isFirstLogin = password === 'kiet123' || password === 'welcome';
+      const isSetupVerified = await AsyncStorage.getItem(`KIET_SETUP_VERIFIED_${cleanRoll}`);
 
       const session: StudentSession = {
         user_id: studentRecord.id,
@@ -93,7 +102,7 @@ export class AuthService {
         email: `${cleanRoll.toLowerCase()}@kiet.edu`,
         is_first_login: isFirstLogin,
         has_consented: true,
-        has_completed_setup: true,
+        has_completed_setup: isSetupVerified === 'true',
       };
 
       await setSecureSession(JSON.stringify(session));
@@ -190,6 +199,9 @@ export class AuthService {
     if (session) {
       session.has_completed_setup = true;
       await setSecureSession(JSON.stringify(session));
+      if (session.roll_number) {
+        await AsyncStorage.setItem(`KIET_SETUP_VERIFIED_${session.roll_number.toUpperCase()}`, 'true');
+      }
     }
   }
 

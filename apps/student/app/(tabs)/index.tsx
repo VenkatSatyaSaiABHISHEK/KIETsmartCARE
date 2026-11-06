@@ -92,8 +92,9 @@ export default function StudentHomeScreen() {
         }
       }
 
-      // Only trigger full-screen takeover modal if scheduled time is due within -15s to +90s
-      // If past 90 seconds, do not pop up loud takeover chime on app launch (display in timeline instead)
+      // Only trigger full-screen takeover modal if scheduled time is genuinely due right now:
+      // doseTimeMs <= now <= doseTimeMs + 90s
+      // If diffMs < 0 (scheduled in the future), DO NOT trigger
       const diffMs = now - doseTimeMs;
       const isDueNow = diffMs >= 0 && diffMs <= 90 * 1000;
 
@@ -134,13 +135,10 @@ export default function StudentHomeScreen() {
         handleAnswerDose(targetDoseId, 'taken_late');
       } else if (actionId === 'not_taken' && targetDoseId) {
         handleAnswerDose(targetDoseId, 'not_taken');
-      } else {
-        // Tapped directly on notification banner -> Immediately show full takeover alarm modal
-        const targetDose =
-          dosesRef.current.find((d) => d.id === targetDoseId) ||
-          dosesRef.current.find((d) => d.status === 'scheduled' || d.status === 'unconfirmed') ||
-          dosesRef.current[0];
-        if (targetDose) {
+      } else if (targetDoseId) {
+        // Tapped directly on notification banner -> show full takeover alarm modal for this specific dose
+        const targetDose = dosesRef.current.find((d) => d.id === targetDoseId);
+        if (targetDose && (targetDose.status === 'scheduled' || targetDose.status === 'unconfirmed')) {
           setActiveAlarmDose(targetDose);
           startContinuousAlarm();
         }
@@ -150,6 +148,7 @@ export default function StudentHomeScreen() {
     // Handle foreground arrival of scheduled alarm notification
     const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
       const targetDoseId = notification.request.content.data?.doseId as string | undefined;
+      if (!targetDoseId) return;
       const targetDose = dosesRef.current.find((d) => d.id === targetDoseId);
       if (targetDose && (targetDose.status === 'scheduled' || targetDose.status === 'unconfirmed')) {
         setActiveAlarmDose(targetDose);
@@ -164,10 +163,10 @@ export default function StudentHomeScreen() {
         const notifee = require('@notifee/react-native').default;
         if (notifee) {
           notifee.getInitialNotification().then((initial: any) => {
-            if (initial?.notification?.data?.doseId) {
-              const doseId = initial.notification.data.doseId;
-              const target = dosesRef.current.find((d) => d.id === doseId) || dosesRef.current[0];
-              if (target) {
+            const doseId = initial?.notification?.data?.doseId;
+            if (doseId) {
+              const target = dosesRef.current.find((d) => d.id === doseId);
+              if (target && (target.status === 'scheduled' || target.status === 'unconfirmed')) {
                 setActiveAlarmDose(target);
                 startContinuousAlarm();
               }
@@ -175,10 +174,12 @@ export default function StudentHomeScreen() {
           });
           unsubscribeNotifee = notifee.onForegroundEvent(({ detail }: any) => {
             const doseId = detail.notification?.data?.doseId;
-            const target = dosesRef.current.find((d) => d.id === doseId);
-            if (target && (target.status === 'scheduled' || target.status === 'unconfirmed')) {
-              setActiveAlarmDose(target);
-              startContinuousAlarm();
+            if (doseId) {
+              const target = dosesRef.current.find((d) => d.id === doseId);
+              if (target && (target.status === 'scheduled' || target.status === 'unconfirmed')) {
+                setActiveAlarmDose(target);
+                startContinuousAlarm();
+              }
             }
           });
         }
@@ -339,28 +340,28 @@ export default function StudentHomeScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
         }
       >
-        {/* Header Section with Audio Test Pill */}
-        <View style={styles.header}>
-          <View style={styles.headerTop}>
-            <Text style={styles.greetingTitle}>Hello, {firstName}</Text>
-            <TouchableOpacity
-              style={[styles.soundPill, soundTested && styles.soundPillActive]}
-              onPress={handleTestSound}
-              activeOpacity={0.8}
-            >
-              <Volume2 size={14} color={soundTested ? '#059669' : '#0284C7'} />
-              <Text style={[styles.soundPillText, soundTested && styles.soundPillTextActive]}>
-                {soundTested ? 'Sound Verified \u2713' : 'Test Sound \uD83D\uDD0A'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.dateSubtext}>{todayFormatted}</Text>
-        </View>
-
-        {isLoading && doses.length === 0 ? (
+        {isLoading ? (
           <HomeSkeletonLoader />
         ) : (
           <>
+            {/* Header Section with Audio Test Pill */}
+            <View style={styles.header}>
+              <View style={styles.headerTop}>
+                <Text style={styles.greetingTitle}>Hello, {firstName}</Text>
+                <TouchableOpacity
+                  style={[styles.soundPill, soundTested && styles.soundPillActive]}
+                  onPress={handleTestSound}
+                  activeOpacity={0.8}
+                >
+                  <Volume2 size={14} color={soundTested ? '#059669' : '#0284C7'} />
+                  <Text style={[styles.soundPillText, soundTested && styles.soundPillTextActive]}>
+                    {soundTested ? 'Sound Verified \u2713' : 'Test Sound \uD83D\uDD0A'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.dateSubtext}>{todayFormatted}</Text>
+            </View>
+
             {/* 2. Main Action Cards */}
             <View style={styles.cardSection}>
               {recoveryInquiry && (

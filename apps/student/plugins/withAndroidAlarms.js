@@ -12,6 +12,7 @@ function withAndroidAlarms(config) {
           activity.$['android:showWhenLocked'] = 'true';
           activity.$['android:turnScreenOn'] = 'true';
           activity.$['android:inheritShowWhenLocked'] = 'true';
+          activity.$['android:showForAllUsers'] = 'true';
         }
       });
     }
@@ -21,4 +22,5 @@ function withAndroidAlarms(config) {
 }
 
 module.exports = withAndroidAlarms;
+
 

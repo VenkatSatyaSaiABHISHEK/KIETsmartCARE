@@ -29,10 +29,11 @@ const memoryCache: CacheStore = {
   recoveryInquiry: null,
 };
 
-async function getCached<T>(key: keyof CacheStore): Promise<T | null> {
+async function getCached<T>(key: keyof CacheStore, rollNumber?: string): Promise<T | null> {
   if (memoryCache[key]) return memoryCache[key] as unknown as T;
   try {
-    const raw = await AsyncStorage.getItem(`KIET_CACHE_${key}`);
+    const userPrefix = rollNumber ? `${rollNumber.trim().toUpperCase()}_` : '';
+    const raw = await AsyncStorage.getItem(`KIET_CACHE_${userPrefix}${key}`);
     if (raw) {
       const parsed = JSON.parse(raw);
       memoryCache[key] = parsed;
@@ -42,10 +43,11 @@ async function getCached<T>(key: keyof CacheStore): Promise<T | null> {
   return null;
 }
 
-async function setCached<T>(key: keyof CacheStore, data: T): Promise<void> {
+async function setCached<T>(key: keyof CacheStore, data: T, rollNumber?: string): Promise<void> {
   (memoryCache as any)[key] = data;
   try {
-    await AsyncStorage.setItem(`KIET_CACHE_${key}`, JSON.stringify(data));
+    const userPrefix = rollNumber ? `${rollNumber.trim().toUpperCase()}_` : '';
+    await AsyncStorage.setItem(`KIET_CACHE_${userPrefix}${key}`, JSON.stringify(data));
   } catch {}
 }
 
@@ -73,8 +75,11 @@ export class StudentApi {
     memoryCache.history = null;
     memoryCache.recoveryInquiry = null;
     try {
-      const keys = ['profile', 'doses', 'prescriptions', 'history', 'recoveryInquiry'];
-      await AsyncStorage.multiRemove(keys.map((k) => `KIET_CACHE_${k}`));
+      const allKeys = await AsyncStorage.getAllKeys();
+      const kietKeys = allKeys.filter((k) => k.startsWith('KIET_CACHE_'));
+      if (kietKeys.length > 0) {
+        await AsyncStorage.multiRemove(kietKeys);
+      }
     } catch {}
   }
 
@@ -86,10 +91,10 @@ export class StudentApi {
     const studentId = session?.user_id;
     const rollNumber = session?.roll_number;
 
-    // 0. Instant Cache Return (when not forcing refresh)
-    if (!forceFresh) {
-      const cached = await getCached<StudentProfileData>('profile');
-      if (cached) {
+    // 0. Instant Cache Return (when not forcing refresh and matching active roll number)
+    if (!forceFresh && rollNumber) {
+      const cached = await getCached<StudentProfileData>('profile', rollNumber);
+      if (cached && cached.roll_number?.toUpperCase() === rollNumber.toUpperCase()) {
         // Revalidate in background
         StudentApi.fetchFreshProfile(studentId, rollNumber, session).catch(() => {});
         return cached;
@@ -126,7 +131,9 @@ export class StudentApi {
             emergency_contact: s.emergency_contact || '+91-120-2983555',
             language: 'en',
           };
-          await setCached('profile', prof);
+          if (prof.roll_number) {
+            await setCached('profile', prof, prof.roll_number);
+          }
           return prof;
         }
       }
@@ -253,9 +260,9 @@ export class StudentApi {
     const studentId = session?.user_id;
     const rollNumber = session?.roll_number;
 
-    if (!forceFresh) {
-      // 0. Instant Cache Return (Zero-lag tab switching)
-      const cachedDoses = await getCached<DoseScheduleRecord[]>('doses');
+    if (!forceFresh && rollNumber) {
+      // 0. Instant Cache Return (Zero-lag tab switching, strictly for active user)
+      const cachedDoses = await getCached<DoseScheduleRecord[]>('doses', rollNumber);
       if (cachedDoses !== null && cachedDoses !== undefined) {
         // Background revalidation
         StudentApi.fetchFreshDoses(studentId, rollNumber).catch(() => {});
@@ -274,7 +281,9 @@ export class StudentApi {
       if (res.ok) {
         const json = await res.json();
         if (json.success && Array.isArray(json.doses)) {
-          await setCached('doses', json.doses);
+          if (rollNumber) {
+            await setCached('doses', json.doses, rollNumber);
+          }
           return json.doses;
         }
       }
@@ -334,7 +343,9 @@ export class StudentApi {
               status: effectiveStatus as any,
             };
           });
-          await setCached('doses', mapped);
+          if (rollNumber) {
+            await setCached('doses', mapped, rollNumber);
+          }
           return mapped;
         }
       }

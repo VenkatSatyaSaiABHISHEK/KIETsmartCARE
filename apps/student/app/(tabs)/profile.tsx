@@ -242,6 +242,22 @@ export default function ProfileScreen() {
             </View>
             <ChevronRight size={18} color="#94A3B8" />
           </TouchableOpacity>
+
+          {/* Button Card 4: Permissions & Alarm Analyzer */}
+          <TouchableOpacity
+            style={styles.actionCard}
+            onPress={() => router.push('/setup')}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.cardIconBox, { backgroundColor: '#FDF4FF' }]}>
+              <Sparkles size={20} color="#A855F7" />
+            </View>
+            <View style={styles.cardContent}>
+              <Text style={styles.cardTitle}>Permissions &amp; Alarm Analyzer</Text>
+              <Text style={styles.cardSubtitle}>Re-check lockscreen takeover &amp; Android privileges</Text>
+            </View>
+            <ChevronRight size={18} color="#94A3B8" />
+          </TouchableOpacity>
         </View>
 
         {/* Sign Out Button */}

@@ -197,24 +197,20 @@ export class ReminderEngine {
       }
 
       const diffMs = triggerDate.getTime() - now.getTime();
-      let effectiveTriggerDate = triggerDate;
-      if (diffMs <= 0 && Math.abs(diffMs) <= 60 * 1000) {
-        effectiveTriggerDate = new Date(Date.now() + 2000);
-      } else if (diffMs < -60 * 1000) {
+      // Only schedule notifications for genuine future dose times
+      if (diffMs <= 0) {
         continue;
       }
 
-      if (effectiveTriggerDate.getTime() > now.getTime()) {
-        const key = triggerDate.toISOString();
-        const relationStr = dose.meal_relation === 'after' ? 'After' : 'Before';
-        const rawSlot = (dose.meal_slot || dose.slot || 'food').toLowerCase();
-        const mealStr = rawSlot.charAt(0).toUpperCase() + rawSlot.slice(1);
+      const key = triggerDate.toISOString();
+      const relationStr = dose.meal_relation === 'after' ? 'After' : 'Before';
+      const rawSlot = (dose.meal_slot || dose.slot || 'food').toLowerCase();
+      const mealStr = rawSlot.charAt(0).toUpperCase() + rawSlot.slice(1);
 
-        if (!groupedDoses[key]) {
-          groupedDoses[key] = { triggerDate: effectiveTriggerDate, relationStr, mealStr, doses: [] };
-        }
-        groupedDoses[key].doses.push(dose);
+      if (!groupedDoses[key]) {
+        groupedDoses[key] = { triggerDate, relationStr, mealStr, doses: [] };
       }
+      groupedDoses[key].doses.push(dose);
     }
 
     for (const key of Object.keys(groupedDoses)) {
