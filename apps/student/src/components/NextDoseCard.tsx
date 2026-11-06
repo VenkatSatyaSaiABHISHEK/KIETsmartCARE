@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -19,6 +19,13 @@ interface NextDoseCardProps {
 
 export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDoseCardProps) {
   const [showMissedAdvisory, setShowMissedAdvisory] = useState(false);
+  const [now, setNow] = useState(Date.now());
+
+  // 1-second ticking timer keeps countdown precision synchronized with device clock
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Doses due at this exact same time
   const siblingDoses = dose
@@ -74,6 +81,28 @@ export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDos
   const slotName = rawSlot.charAt(0).toUpperCase() + rawSlot.slice(1);
   const formattedTime = formatTime12h(dose.scheduled_at || dose.time || dose.scheduled_time);
 
+  // Compute live second-precision countdown to scheduled alarm time
+  let targetTimeMs = 0;
+  if (dose.scheduled_at) {
+    targetTimeMs = new Date(dose.scheduled_at).getTime();
+  } else if (dose.time || dose.scheduled_time) {
+    const raw = (dose.time || dose.scheduled_time || '').replace(/[^0-9:]/g, '');
+    const parts = raw.split(':').map(Number);
+    if (parts.length >= 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+      const d = new Date();
+      d.setHours(parts[0], parts[1], 0, 0);
+      targetTimeMs = d.getTime();
+    }
+  }
+
+  const diffMs = targetTimeMs ? targetTimeMs - now : 0;
+  const isPast = diffMs <= 0;
+  const absDiffSec = Math.floor(Math.abs(diffMs) / 1000);
+  const hours = Math.floor(absDiffSec / 3600);
+  const mins = Math.floor((absDiffSec % 3600) / 60);
+  const secs = absDiffSec % 60;
+  const countdownFormatted = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
   return (
     <View style={styles.cardContainer}>
       {/* Header: Label + Progress Badge */}
@@ -94,6 +123,32 @@ export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDos
         <Text style={styles.slotNameText}>{mealText} {slotName}</Text>
         <Text style={styles.timeDotText}>•</Text>
         <Text style={styles.timeDigitsText}>{formattedTime}</Text>
+      </View>
+
+      {/* Live Alarm Countdown Watch Banner */}
+      <View style={[styles.watchBanner, isPast && styles.watchBannerDue]}>
+        <View style={styles.watchHeaderRow}>
+          <View style={styles.watchIconRow}>
+            <Clock size={13} color={isPast ? '#DC2626' : '#0284C7'} />
+            <Text style={[styles.watchTitle, isPast && styles.watchTitleDue]}>
+              {isPast ? 'DOSE DUE RIGHT NOW' : 'NEXT ALARM COUNTDOWN'}
+            </Text>
+          </View>
+          <View style={[styles.statusTag, isPast ? styles.statusTagDue : styles.statusTagArmed]}>
+            <Text style={[styles.statusTagText, isPast ? styles.statusTagTextDue : styles.statusTagTextArmed]}>
+              {isPast ? 'Ringing Window' : 'Armed & Ready'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.watchTimeRow}>
+          <Text style={[styles.countdownDigits, isPast && styles.countdownDigitsDue]}>
+            {isPast ? '00:00:00' : countdownFormatted}
+          </Text>
+          <Text style={styles.watchSubtext}>
+            {isPast ? 'Dose window active' : `Alarm will sound at ${formattedTime}`}
+          </Text>
+        </View>
       </View>
 
       {/* Medicines Box: renders all sibling tablets clearly */}
@@ -207,7 +262,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 6,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   slotNameText: {
     fontSize: 20,
@@ -222,6 +277,78 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '700',
     color: '#0284C7',
+  },
+  watchBanner: {
+    backgroundColor: '#F0F9FF',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+  },
+  watchBannerDue: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  watchHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  watchIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  watchTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    color: '#0369A1',
+  },
+  watchTitleDue: {
+    color: '#DC2626',
+  },
+  statusTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  statusTagArmed: {
+    backgroundColor: '#E0F2FE',
+  },
+  statusTagDue: {
+    backgroundColor: '#FEE2E2',
+  },
+  statusTagText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  statusTagTextArmed: {
+    color: '#0284C7',
+  },
+  statusTagTextDue: {
+    color: '#DC2626',
+  },
+  watchTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  countdownDigits: {
+    fontSize: 22,
+    fontWeight: '900',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    color: '#0F172A',
+    letterSpacing: 1,
+  },
+  countdownDigitsDue: {
+    color: '#DC2626',
+  },
+  watchSubtext: {
+    fontSize: 11,
+    color: '#64748B',
   },
   medsBox: {
     backgroundColor: '#F8FAFC',

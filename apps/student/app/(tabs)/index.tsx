@@ -10,7 +10,7 @@ import {
   AppState,
   Platform,
 } from 'react-native';
-import { Volume2 } from 'lucide-react-native';
+import { Volume2, Clock } from 'lucide-react-native';
 import { NextDoseCard } from '../../src/components/NextDoseCard';
 import { RecoveryCard } from '../../src/components/RecoveryCard';
 import { TodayTimeline } from '../../src/components/TodayTimeline';
@@ -39,15 +39,53 @@ export default function StudentHomeScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [activeAlarmDose, setActiveAlarmDose] = useState<DoseScheduleRecord | null>(null);
   const [soundTested, setSoundTested] = useState(false);
+  const [currentClockTime, setCurrentClockTime] = useState(new Date());
 
   // Track already sounded doses to avoid repeat ringing
   const alarmedDoseIdsRef = useRef<Set<string>>(new Set());
   const dosesRef = useRef<DoseScheduleRecord[]>([]);
 
+  // Ticking 1-second live clock for precision watch synchronization
+  useEffect(() => {
+    const clockTimer = setInterval(() => {
+      setCurrentClockTime(new Date());
+    }, 1000);
+    return () => clearInterval(clockTimer);
+  }, []);
+
   // Keep ref up to date on each state change
   useEffect(() => {
     dosesRef.current = doses;
   }, [doses]);
+
+  /**
+   * High-Precision Strict Timing Gate:
+   * A dose CANNOT trigger if current clock is earlier than scheduled time (diffMs < 0).
+   * It only triggers when: 0 <= (now - scheduledTime) <= 90 seconds.
+   */
+  const isDoseDueNow = (dose: DoseScheduleRecord): boolean => {
+    if (dose.status !== 'scheduled' && dose.status !== 'unconfirmed') return false;
+    let doseTimeMs = 0;
+    if (dose.scheduled_at) {
+      doseTimeMs = new Date(dose.scheduled_at).getTime();
+    } else if (dose.time || dose.scheduled_time) {
+      const raw = (dose.time || dose.scheduled_time || '').replace(/[^0-9:]/g, '');
+      const parts = raw.split(':').map(Number);
+      if (parts.length >= 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+        const d = new Date();
+        d.setHours(parts[0], parts[1], 0, 0);
+        doseTimeMs = d.getTime();
+      }
+    }
+    if (!doseTimeMs || isNaN(doseTimeMs)) return false;
+
+    const now = Date.now();
+    const diffMs = now - doseTimeMs;
+    // Strict second-precision check:
+    // If diffMs < 0 (even by 1 ms), IT IS IN THE FUTURE -> NEVER TRIGGER!
+    // If diffMs > 90 seconds, it is elapsed and handled in timeline
+    return diffMs >= 0 && diffMs <= 90 * 1000;
+  };
 
   const loadStudentData = async (forceFresh = false) => {
     try {
@@ -74,31 +112,8 @@ export default function StudentHomeScreen() {
 
   // Check upcoming doses against current time and trigger continuous alarm
   const checkDueAlarms = (doseList: DoseScheduleRecord[]) => {
-    const now = new Date().getTime();
-
     for (const dose of doseList) {
-      if (dose.status !== 'scheduled' && dose.status !== 'unconfirmed') continue;
-      if (!dose.scheduled_at && !dose.time && !dose.scheduled_time) continue;
-
-      let doseTimeMs = 0;
-      if (dose.scheduled_at) {
-        doseTimeMs = new Date(dose.scheduled_at).getTime();
-      } else {
-        const timeParts = (dose.time || dose.scheduled_time || '').split(':').map(Number);
-        if (timeParts.length >= 2) {
-          const d = new Date();
-          d.setHours(timeParts[0], timeParts[1], 0, 0);
-          doseTimeMs = d.getTime();
-        }
-      }
-
-      // Only trigger full-screen takeover modal if scheduled time is genuinely due right now:
-      // doseTimeMs <= now <= doseTimeMs + 90s
-      // If diffMs < 0 (scheduled in the future), DO NOT trigger
-      const diffMs = now - doseTimeMs;
-      const isDueNow = diffMs >= 0 && diffMs <= 90 * 1000;
-
-      if (isDueNow && !alarmedDoseIdsRef.current.has(dose.id)) {
+      if (isDoseDueNow(dose) && !alarmedDoseIdsRef.current.has(dose.id)) {
         alarmedDoseIdsRef.current.add(dose.id);
         setActiveAlarmDose(dose);
         startContinuousAlarm();
@@ -136,9 +151,9 @@ export default function StudentHomeScreen() {
       } else if (actionId === 'not_taken' && targetDoseId) {
         handleAnswerDose(targetDoseId, 'not_taken');
       } else if (targetDoseId) {
-        // Tapped directly on notification banner -> show full takeover alarm modal for this specific dose
+        // Tapped directly on notification banner -> only show full takeover if currently due
         const targetDose = dosesRef.current.find((d) => d.id === targetDoseId);
-        if (targetDose && (targetDose.status === 'scheduled' || targetDose.status === 'unconfirmed')) {
+        if (targetDose && isDoseDueNow(targetDose)) {
           setActiveAlarmDose(targetDose);
           startContinuousAlarm();
         }
@@ -150,7 +165,7 @@ export default function StudentHomeScreen() {
       const targetDoseId = notification.request.content.data?.doseId as string | undefined;
       if (!targetDoseId) return;
       const targetDose = dosesRef.current.find((d) => d.id === targetDoseId);
-      if (targetDose && (targetDose.status === 'scheduled' || targetDose.status === 'unconfirmed')) {
+      if (targetDose && isDoseDueNow(targetDose)) {
         setActiveAlarmDose(targetDose);
         startContinuousAlarm();
       }
@@ -166,7 +181,7 @@ export default function StudentHomeScreen() {
             const doseId = initial?.notification?.data?.doseId;
             if (doseId) {
               const target = dosesRef.current.find((d) => d.id === doseId);
-              if (target && (target.status === 'scheduled' || target.status === 'unconfirmed')) {
+              if (target && isDoseDueNow(target)) {
                 setActiveAlarmDose(target);
                 startContinuousAlarm();
               }
@@ -176,7 +191,7 @@ export default function StudentHomeScreen() {
             const doseId = detail.notification?.data?.doseId;
             if (doseId) {
               const target = dosesRef.current.find((d) => d.id === doseId);
-              if (target && (target.status === 'scheduled' || target.status === 'unconfirmed')) {
+              if (target && isDoseDueNow(target)) {
                 setActiveAlarmDose(target);
                 startContinuousAlarm();
               }
@@ -313,6 +328,13 @@ export default function StudentHomeScreen() {
     month: 'long',
   });
 
+  const liveWatchTimeStr = currentClockTime.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+
   return (
     <SafeAreaView style={styles.container}>
       {/* 1. Full-Screen Alarm Takeover (Exact Match to Reference Image) */}
@@ -344,7 +366,7 @@ export default function StudentHomeScreen() {
           <HomeSkeletonLoader />
         ) : (
           <>
-            {/* Header Section with Audio Test Pill */}
+            {/* Header Section with Audio Test Pill & Live Device Watch */}
             <View style={styles.header}>
               <View style={styles.headerTop}>
                 <Text style={styles.greetingTitle}>Hello, {firstName}</Text>
@@ -359,7 +381,13 @@ export default function StudentHomeScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
-              <Text style={styles.dateSubtext}>{todayFormatted}</Text>
+              <View style={styles.headerSubRow}>
+                <Text style={styles.dateSubtext}>{todayFormatted}</Text>
+                <View style={styles.liveClockBadge}>
+                  <Clock size={12} color="#0284C7" />
+                  <Text style={styles.liveClockText}>Live: {liveWatchTimeStr}</Text>
+                </View>
+              </View>
             </View>
 
             {/* 2. Main Action Cards */}
@@ -447,7 +475,29 @@ const styles = StyleSheet.create({
   dateSubtext: {
     fontSize: 13,
     color: '#555555',
-    marginTop: 2,
+  },
+  headerSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  liveClockBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F0F9FF',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E0F2FE',
+  },
+  liveClockText: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    color: '#0284C7',
   },
   cardSection: {
     paddingHorizontal: 20,

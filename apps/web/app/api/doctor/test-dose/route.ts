@@ -71,14 +71,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 3. Compute target alarm timestamp (Precise Asia/Kolkata alignment)
+    // 3. Compute target alarm timestamp (Precise alignment with 00 seconds)
     const now = new Date();
     let targetDate: Date;
 
     if (customTime && customTime.includes(":")) {
       const [h, m] = customTime.split(":").map(Number);
       targetDate = new Date();
-      targetDate.setHours(h, m, 0, 0);
+      targetDate.setHours(h, m, 0, 0); // 00 seconds, 00 milliseconds
       // If time selected was already in the past, schedule for tomorrow at that time
       if (targetDate.getTime() <= now.getTime()) {
         targetDate.setDate(targetDate.getDate() + 1);
@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
     } else {
       const offsetMinutes = Math.max(1, Number(minutesOffset) || 2);
       targetDate = new Date(now.getTime() + offsetMinutes * 60 * 1000);
+      targetDate.setSeconds(0, 0); // Align cleanly to exact minute boundary
     }
 
     const scheduledIso = targetDate.toISOString();
