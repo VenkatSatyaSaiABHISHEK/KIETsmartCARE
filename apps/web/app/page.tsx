@@ -131,31 +131,39 @@ export default function PinLoginPage() {
                       xmlns="http://www.w3.org/2000/svg"
                       className="absolute -bottom-1 left-0 w-full h-[14px] pointer-events-none overflow-visible"
                     >
-                      {/* Smooth hand-drawn ink stroke under "you?" */}
+                      {/* Continuous looping hand-drawn ink stroke under "you?" */}
                       <motion.path
                         d="M 2,10 C 24,12 52,11 72,8"
                         stroke="#D97757"
                         strokeWidth="1.8"
                         strokeLinecap="round"
-                        initial={{ pathLength: 0, opacity: 0 }}
-                        animate={{ pathLength: 1, opacity: 1 }}
+                        animate={{
+                          pathLength: [0, 1, 1, 1, 0],
+                          opacity: [0, 1, 1, 1, 0],
+                        }}
                         transition={{
-                          pathLength: { duration: 0.65, delay: 0.45, ease: [0.16, 1, 0.3, 1] },
-                          opacity: { duration: 0.2, delay: 0.45 },
+                          duration: 4.6,
+                          repeat: Infinity,
+                          ease: [0.16, 1, 0.3, 1],
+                          times: [0, 0.22, 0.78, 0.92, 1],
                         }}
                       />
-                      {/* Crisp delicate little cross (+) drawing under 'u' */}
+                      {/* Continuous looping delicate little cross (+) drawing under 'u' */}
                       <motion.path
                         d="M 77,4 L 85,12 M 85,4 L 77,12"
                         stroke="#D97757"
                         strokeWidth="1.6"
                         strokeLinecap="round"
-                        initial={{ pathLength: 0, opacity: 0, scale: 0.8 }}
-                        animate={{ pathLength: 1, opacity: 1, scale: 1 }}
+                        animate={{
+                          pathLength: [0, 0, 1, 1, 1, 0],
+                          opacity: [0, 0, 1, 1, 1, 0],
+                          scale: [0.7, 0.7, 1.15, 1, 1, 0.7],
+                        }}
                         transition={{
-                          pathLength: { duration: 0.4, delay: 0.85, ease: "easeOut" },
-                          opacity: { duration: 0.3, delay: 0.85 },
-                          scale: { duration: 0.4, delay: 0.85, ease: [0.34, 1.56, 0.64, 1] },
+                          duration: 4.6,
+                          repeat: Infinity,
+                          ease: [0.16, 1, 0.3, 1],
+                          times: [0, 0.16, 0.28, 0.78, 0.92, 1],
                         }}
                       />
                     </svg>
