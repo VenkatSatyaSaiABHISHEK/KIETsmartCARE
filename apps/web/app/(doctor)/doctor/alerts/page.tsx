@@ -93,14 +93,14 @@ export default function DoctorAlertsPage() {
   return (
     <div className="w-full flex-1 flex flex-col py-6 select-none">
       {/* Header */}
-      <div className="pb-5 border-b border-[#E5E7EB]">
-        <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+      <div className="pb-5 border-b border-black/[0.06] flex flex-col gap-1.5">
+        <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.14em] text-[#6B7280]">
           CLINICAL ALERTS
         </div>
-        <h1 className="font-serif text-[clamp(26px,2.8vw,36px)] font-normal text-[#0F1B33] tracking-tight mt-0.5">
+        <h1 className="font-serif text-[clamp(28px,3vw,36px)] font-semibold text-[#0F1B33] tracking-tight leading-[1.25]">
           Priority Alerts
         </h1>
-        <p className="text-[13px] font-sans text-[#6B7280] mt-1">
+        <p className="text-[14px] font-sans text-[#6B7280] leading-normal">
           Urgent student recovery reports and side effects flagged for your consultation cases.
         </p>
       </div>

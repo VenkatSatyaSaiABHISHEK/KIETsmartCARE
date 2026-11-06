@@ -47,15 +47,15 @@ export default function OfficerReportsPage() {
   return (
     <div className="w-full flex-1 flex flex-col py-6 select-none">
       {/* 1. Header Section */}
-      <div className="pb-5 border-b border-[#E5E7EB] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+      <div className="pb-5 border-b border-black/[0.06] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.14em] text-[#6B7280]">
             REPORTS
           </div>
-          <h1 className="font-serif text-[clamp(26px,2.8vw,36px)] font-normal text-[#0F1B33] tracking-tight mt-0.5">
+          <h1 className="font-serif text-[clamp(28px,3vw,36px)] font-semibold text-[#0F1B33] tracking-tight leading-[1.25]">
             Campus health reports
           </h1>
-          <p className="text-[13px] font-sans text-[#6B7280] mt-1">
+          <p className="text-[14px] font-sans text-[#6B7280] leading-normal">
             Epidemiological trends, daily OPD consultations, and medication adherence oversight.
           </p>
         </div>
