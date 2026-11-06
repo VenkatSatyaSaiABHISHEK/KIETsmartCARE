@@ -230,7 +230,7 @@ export class ReminderEngine {
       if (Platform.OS === 'android') {
         try {
           const notifee = require('@notifee/react-native').default;
-          const { AndroidImportance, AndroidCategory, AndroidVisibility, TriggerType } = require('@notifee/react-native');
+          const { AndroidImportance, AndroidCategory, AndroidVisibility, TriggerType, AlarmType } = require('@notifee/react-native');
           if (notifee) {
             await notifee.createTriggerNotification(
               {
@@ -240,6 +240,16 @@ export class ReminderEngine {
                 data: {
                   doseId: primaryDoseId,
                   doseIds: allDoseIds.join(','),
+                  medicine_name: medListStr,
+                  dose: group.doses[0].dose || '1 tablet',
+                  tablets: String(group.doses[0].tablets || 1),
+                  time: formatTime12h(group.triggerDate.toISOString()),
+                  scheduled_time: formatTime12h(group.triggerDate.toISOString()),
+                  scheduled_at: group.triggerDate.toISOString(),
+                  meal_slot: group.mealStr.toLowerCase(),
+                  slot: group.mealStr.toLowerCase(),
+                  meal_relation: group.relationStr.toLowerCase(),
+                  status: 'scheduled',
                   type: 'PRIMARY_REMINDER',
                 },
                 android: {
@@ -263,7 +273,7 @@ export class ReminderEngine {
                 type: TriggerType.TIMESTAMP,
                 timestamp: group.triggerDate.getTime(),
                 alarmManager: {
-                  allowWhileIdle: true,
+                  type: AlarmType.SET_ALARM_CLOCK, // True hardware system alarm clock (like Google Clock)
                 },
               }
             );
@@ -389,7 +399,7 @@ export class ReminderEngine {
       if (Platform.OS === 'android') {
         try {
           const notifee = require('@notifee/react-native').default;
-          const { AndroidImportance, AndroidCategory, AndroidVisibility, TriggerType } = require('@notifee/react-native');
+          const { AndroidImportance, AndroidCategory, AndroidVisibility, TriggerType, AlarmType } = require('@notifee/react-native');
           if (notifee) {
             await notifee.createTriggerNotification(
               {
@@ -398,6 +408,16 @@ export class ReminderEngine {
                 body: 'After food: Tablet 1 (1 tablet)',
                 data: {
                   doseId: 'test_dose_now',
+                  medicine_name: 'Tablet 1',
+                  dose: '1 tablet',
+                  tablets: '1',
+                  time: formatTime12h(triggerDate.toISOString()),
+                  scheduled_time: formatTime12h(triggerDate.toISOString()),
+                  scheduled_at: triggerDate.toISOString(),
+                  meal_slot: 'morning',
+                  slot: 'morning',
+                  meal_relation: 'after',
+                  status: 'scheduled',
                   type: 'TEST_ALARM',
                 },
                 android: {
@@ -421,7 +441,7 @@ export class ReminderEngine {
                 type: TriggerType.TIMESTAMP,
                 timestamp: triggerDate.getTime(),
                 alarmManager: {
-                  allowWhileIdle: true,
+                  type: AlarmType.SET_ALARM_CLOCK, // True hardware system alarm clock
                 },
               }
             );

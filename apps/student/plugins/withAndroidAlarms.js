@@ -34,14 +34,13 @@ function withAndroidAlarms(config) {
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
       setShowWhenLocked(true)
       setTurnScreenOn(true)
-    } else {
-      window.addFlags(
-        android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-        android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
-        android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-        android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-      )
     }
+    window.addFlags(
+      android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+      android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+      android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
+      android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+    )
 `;
 
     // Inject right after super.onCreate

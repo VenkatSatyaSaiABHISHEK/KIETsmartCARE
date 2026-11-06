@@ -13,7 +13,6 @@ export default function PinLoginPage() {
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [remainingAttempts, setRemainingAttempts] = useState<number | null>(null);
-  const [isCatPeeking, setIsCatPeeking] = useState(false);
 
   const handleSelectRole = (role: UserRole) => {
     setSelectedRole(role);
@@ -67,77 +66,49 @@ export default function PinLoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full flex flex-col justify-center items-center bg-[var(--bg)] px-6 py-12 overflow-x-hidden">
-      {/* Cat peeking upside down (180deg) from the top border of the screen */}
-      <div
-        className="fixed top-0 left-1/2 -translate-x-1/2 z-40 cursor-pointer select-none group"
-        onClick={() => setIsCatPeeking((prev) => !prev)}
-        title="Campus Cat peeking upside-down from top"
-      >
-        <div
-          className="w-[190px] h-[130px] overflow-hidden flex items-center justify-center transition-all duration-500 ease-out group-hover:translate-y-3"
-          style={{
-            transform: `rotate(180deg) ${isCatPeeking ? 'translateY(-14px)' : 'translateY(0px)'}`,
-            marginTop: '-22px', // Hugs the top edge so it feels like it is emerging from the screen border
-            filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.06))',
-          }}
-        >
-          <iframe
-            src="https://lottie.host/embed/9e506062-5f1a-4fe1-a03a-df1822b1b1b9/taZABzSbck.lottie"
-            className="w-full h-full border-0 pointer-events-none"
-            style={{ background: 'transparent' }}
-            title="Campus Cat Animation"
-          />
-        </div>
-      </div>
-
-      {/* Centered Single Column (max-w 460px) */}
+    <div className="relative min-h-screen w-full flex flex-col justify-center items-center bg-[#FAF9F5] px-6 py-12 overflow-x-hidden selection:bg-[#E8E6DF]">
+      {/* Centered Single Column (max-w 460px) in Claude Minimalist Aesthetic */}
       <div className="w-full max-w-[460px] flex flex-col items-center">
         <AnimatePresence mode="wait">
           {!selectedRole ? (
             <motion.div
               key="roles"
-              initial={{ opacity: 0, y: 4 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.15, ease: "easeOut" }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="w-full flex flex-col items-center"
             >
-              <div className="text-center mb-8">
-                <h1 className="text-[38px] sm:text-[44px] font-normal leading-tight text-[#1F1E1D] font-[family-name:var(--font-serif)] tracking-[-0.02em]">
+              {/* Claude Style Warm Header */}
+              <div className="text-center mb-9">
+                <h1 className="text-[38px] sm:text-[46px] font-normal leading-tight text-[#1F1E1D] font-serif tracking-[-0.025em]">
                   Who are{" "}
-                  <span className="relative inline-block">
-                    <span className="relative z-10 italic">you?</span>
+                  <span className="relative inline-block font-normal">
+                    <span className="italic font-serif">you?</span>
                     <svg
-                      viewBox="0 0 90 20"
+                      viewBox="0 0 92 18"
                       fill="none"
                       xmlns="http://www.w3.org/2000/svg"
-                      className="absolute -bottom-1.5 left-0 w-full h-[14px] pointer-events-none overflow-visible"
+                      className="absolute -bottom-1 left-0 w-full h-[14px] pointer-events-none overflow-visible"
                     >
-                      {/* Elegant subtle line under "you?" */}
-                      <motion.path
-                        d="M 2,10 C 25,12 55,12 72,8"
-                        stroke="#1F1E1D"
+                      {/* Subtle elegant hand-drawn accent line */}
+                      <path
+                        d="M 2,10 C 24,12 52,11 72,8"
+                        stroke="#D97757"
                         strokeWidth="1.8"
                         strokeLinecap="round"
-                        initial={{ pathLength: 0 }}
-                        animate={{ pathLength: 1 }}
-                        transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
                       />
-                      {/* Refined delicate little cross at the end */}
-                      <motion.path
-                        d="M 76,4 L 84,12 M 84,4 L 76,12"
-                        stroke="#1F1E1D"
+                      {/* Crisp delicate little cross (+) under 'u' */}
+                      <path
+                        d="M 77,4 L 85,12 M 85,4 L 77,12"
+                        stroke="#D97757"
                         strokeWidth="1.6"
                         strokeLinecap="round"
-                        initial={{ pathLength: 0, opacity: 0 }}
-                        animate={{ pathLength: 1, opacity: 1 }}
-                        transition={{ duration: 0.35, delay: 0.75, ease: "easeOut" }}
                       />
                     </svg>
                   </span>
                 </h1>
-                <p className="mt-2 text-[15px] text-[#666664] font-normal">
+                <p className="mt-3 text-[15px] text-[#666664] font-normal tracking-tight">
                   Select your role to continue.
                 </p>
               </div>
