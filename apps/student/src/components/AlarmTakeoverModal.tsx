@@ -32,8 +32,8 @@ interface AlarmTakeoverModalProps {
   allTodayDoses?: DoseScheduleRecord[];
   profile?: StudentProfileData | null;
   visible: boolean;
-  onTakeDose: (doseId: string, status: 'taken' | 'taken_late', lateMinutes?: number) => void;
-  onNotTaken: (doseId: string) => void;
+  onTakeDose: (doseId: string | string[], status: 'taken' | 'taken_late', lateMinutes?: number) => void;
+  onNotTaken: (doseId: string | string[]) => void;
   onDismiss: () => void;
 }
 
@@ -126,6 +126,10 @@ export function AlarmTakeoverModal({
     }
   };
 
+  const allGroupedIds = useMemo(() => {
+    return groupedDoses.map((d) => d.id);
+  }, [groupedDoses]);
+
   // Play Recorded Sequence (~1.4s total, auto-dismiss, no Done / Undo)
   const triggerRecordedSequence = (status: 'taken' | 'taken_late', lateMins = 0) => {
     triggerButtonHaptic();
@@ -152,7 +156,8 @@ export function AlarmTakeoverModal({
           duration: 250,
           useNativeDriver: true,
         }).start(() => {
-          onTakeDose(dose.id, status, lateMins);
+          const idsToMark = allGroupedIds.length > 0 ? allGroupedIds : [dose.id];
+          onTakeDose(idsToMark, status, lateMins);
         });
       }, 600);
     });
@@ -177,7 +182,8 @@ export function AlarmTakeoverModal({
 
   const handleConfirmNotTaken = () => {
     triggerButtonHaptic();
-    onNotTaken(dose.id);
+    const idsToMark = allGroupedIds.length > 0 ? allGroupedIds : [dose.id];
+    onNotTaken(idsToMark);
   };
 
   const handleCallDoctor = () => {
@@ -383,7 +389,11 @@ export function AlarmTakeoverModal({
                 accessibilityRole="button"
                 accessibilityLabel={`Mark taken. ${firstName}, your time to take the medicine has come.`}
               >
-                <Text style={styles.primaryNavyBtnText}>Mark taken</Text>
+                <Text style={styles.primaryNavyBtnText}>
+                  {groupedDoses.length > 1
+                    ? `Mark all ${groupedDoses.length} medicines taken`
+                    : 'Mark taken'}
+                </Text>
               </TouchableOpacity>
 
               {/* "Taken late" Full-Width White Button with 1.5px Navy Border */}

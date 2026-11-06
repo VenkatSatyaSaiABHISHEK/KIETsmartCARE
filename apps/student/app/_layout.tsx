@@ -31,13 +31,23 @@ function extractDoseFromData(data: any): DoseScheduleRecord | null {
 export default function RootLayout() {
   const router = useRouter();
   const [rootAlarmDose, setRootAlarmDose] = useState<DoseScheduleRecord | null>(null);
+  const [rootDueDoses, setRootDueDoses] = useState<DoseScheduleRecord[]>([]);
+  const [allDoses, setAllDoses] = useState<DoseScheduleRecord[]>([]);
   const [profile, setProfile] = useState<StudentProfileData | null>(null);
 
   useEffect(() => {
-    // 0. Load student profile for personalized alarm greetings
-    StudentApi.getProfile().then((p) => {
-      if (p) setProfile(p);
-    }).catch(() => {});
+    // 0. Load student profile & doses for personalized alarm greetings
+    StudentApi.getProfile()
+      .then((p) => {
+        if (p) setProfile(p);
+      })
+      .catch(() => {});
+
+    StudentApi.getDoses()
+      .then((d) => {
+        if (d) setAllDoses(d);
+      })
+      .catch(() => {});
 
     // 1. Initialize notification channels & permissions early at root
     ReminderEngine.init().catch(() => {});
@@ -51,12 +61,49 @@ export default function RootLayout() {
       const diffMs = Date.now() - scheduledMs;
       // If in future by more than 5 seconds, do not fire
       if (diffMs < -5000) return false;
-      // If older than 30 minutes, do not fire
-      if (diffMs > 30 * 60 * 1000) return false;
+      // If older than 45 minutes, do not fire
+      if (diffMs > 45 * 60 * 1000) return false;
       return true;
     };
 
-    // 2. Android Lockscreen Wakeup: Check if app was cold-launched by fullScreenAction
+    // Helper: Trigger unified alarm for a dose and its sibling medicines
+    const triggerUnifiedAlarm = async (primaryDose: DoseScheduleRecord, data?: any) => {
+      let siblingDoses: DoseScheduleRecord[] = [primaryDose];
+
+      try {
+        const freshDoses = await StudentApi.getDoses();
+        if (freshDoses && freshDoses.length > 0) {
+          setAllDoses(freshDoses);
+          const rawIdsStr = (data?.doseIds as string) || '';
+          const explicitIds = new Set(rawIdsStr.split(',').filter(Boolean));
+
+          siblingDoses = freshDoses.filter(
+            (d) =>
+              d.status === 'scheduled' ||
+              d.status === 'unconfirmed' ||
+              explicitIds.has(d.id) ||
+              d.id === primaryDose.id ||
+              (d.meal_slot && primaryDose.meal_slot && d.meal_slot === primaryDose.meal_slot)
+          );
+        }
+      } catch {}
+
+      if (siblingDoses.length === 0) siblingDoses = [primaryDose];
+
+      setRootAlarmDose(primaryDose);
+      setRootDueDoses(siblingDoses);
+      await startContinuousAlarm().catch(() => {});
+
+      // Start repeating notification buzz every 3.2s
+      ReminderEngine.startAlarmNotificationPulse({
+        title: primaryDose.medicine_name,
+        body: `${primaryDose.meal_relation === 'after' ? 'After' : 'Before'} food: ${siblingDoses.map((d) => d.medicine_name).join(', ')}`,
+        doseIds: siblingDoses.map((d) => d.id),
+        data: data || {},
+      });
+    };
+
+    // 2. Android Lockscreen Wakeup: Check if app was launched or interacted via Notifee
     let unsubNotifee: (() => void) | null = null;
     if (Platform.OS === 'android') {
       try {
@@ -66,17 +113,56 @@ export default function RootLayout() {
             const data = initial?.notification?.data;
             const dose = extractDoseFromData(data);
             if (dose && isDue(dose)) {
-              setRootAlarmDose(dose);
-              startContinuousAlarm().catch(() => {});
+              triggerUnifiedAlarm(dose, data);
             }
           });
 
-          unsubNotifee = notifee.onForegroundEvent(({ detail }: any) => {
+          unsubNotifee = notifee.onForegroundEvent(async ({ detail }: any) => {
+            const pressActionId = detail.pressAction?.id;
             const data = detail.notification?.data;
+            const doseIdsStr = (data?.doseIds as string) || (data?.doseId as string) || '';
+            const doseIds = doseIdsStr.split(',').filter(Boolean);
+
+            // Handle Action Button: "✓ Mark Taken" from notification shade
+            if (pressActionId === 'mark_taken') {
+              stopAlarm();
+              await ReminderEngine.stopAlarmNotificationPulse();
+              setRootAlarmDose(null);
+              setRootDueDoses([]);
+              for (const id of doseIds) {
+                await ReminderEngine.recordDoseResponse(id, 'taken');
+                StudentApi.submitDoseAnswer(id, 'taken').catch(() => {});
+              }
+              return;
+            }
+
+            // Handle Action Button: "🕒 Snooze 5m"
+            if (pressActionId === 'snooze') {
+              stopAlarm();
+              await ReminderEngine.stopAlarmNotificationPulse();
+              setRootAlarmDose(null);
+              setRootDueDoses([]);
+              await ReminderEngine.scheduleSnooze(doseIds, 5);
+              return;
+            }
+
+            // Handle Action Button: "✕ Not Taken"
+            if (pressActionId === 'not_taken') {
+              stopAlarm();
+              await ReminderEngine.stopAlarmNotificationPulse();
+              setRootAlarmDose(null);
+              setRootDueDoses([]);
+              for (const id of doseIds) {
+                await ReminderEngine.recordDoseResponse(id, 'not_taken');
+                StudentApi.submitDoseAnswer(id, 'not_taken').catch(() => {});
+              }
+              return;
+            }
+
+            // Tapped notification banner to open full screen takeover
             const dose = extractDoseFromData(data);
             if (dose && isDue(dose)) {
-              setRootAlarmDose(dose);
-              startContinuousAlarm().catch(() => {});
+              triggerUnifiedAlarm(dose, data);
             }
           });
         }
@@ -87,44 +173,53 @@ export default function RootLayout() {
 
     // 3. Listen for notifications received while app is running in foreground or background
     const subReceived = Notifications.addNotificationReceivedListener((notification) => {
-      console.log('[ROOT NOTIFICATION RECEIVED]', notification);
       const data = notification.request.content.data;
       if (data?.type === 'PRIMARY_REMINDER' || data?.type === 'TEST_ALARM') {
         const dose = extractDoseFromData(data);
         if (dose && isDue(dose)) {
-          startContinuousAlarm().catch(() => {});
-          setRootAlarmDose(dose);
+          triggerUnifiedAlarm(dose, data);
         }
       }
     });
 
     // 4. Listen for user tapping the notification banner on the lock screen / notification shade
-    const subResponse = Notifications.addNotificationResponseReceivedListener((response) => {
-      console.log('[ROOT NOTIFICATION RESPONSE]', response);
+    const subResponse = Notifications.addNotificationResponseReceivedListener(async (response) => {
       const actionIdentifier = response.actionIdentifier;
       const data = response.notification.request.content.data;
-      const doseId = data?.doseId;
+      const doseIdsStr = (data?.doseIds as string) || (data?.doseId as string) || '';
+      const doseIds = doseIdsStr.split(',').filter(Boolean);
 
-      if (actionIdentifier === 'taken' && doseId) {
+      if (actionIdentifier === 'taken') {
         stopAlarm();
+        await ReminderEngine.stopAlarmNotificationPulse();
         setRootAlarmDose(null);
-        ReminderEngine.recordDoseResponse(doseId, 'taken');
-        StudentApi.submitDoseAnswer(doseId, 'taken').catch(() => {});
-      } else if (actionIdentifier === 'taken_late' && doseId) {
+        setRootDueDoses([]);
+        for (const id of doseIds) {
+          await ReminderEngine.recordDoseResponse(id, 'taken');
+          StudentApi.submitDoseAnswer(id, 'taken').catch(() => {});
+        }
+      } else if (actionIdentifier === 'taken_late') {
         stopAlarm();
+        await ReminderEngine.stopAlarmNotificationPulse();
         setRootAlarmDose(null);
-        ReminderEngine.recordDoseResponse(doseId, 'taken_late');
-        StudentApi.submitDoseAnswer(doseId, 'taken_late').catch(() => {});
-      } else if (actionIdentifier === 'not_taken' && doseId) {
+        setRootDueDoses([]);
+        for (const id of doseIds) {
+          await ReminderEngine.recordDoseResponse(id, 'taken_late');
+          StudentApi.submitDoseAnswer(id, 'taken_late').catch(() => {});
+        }
+      } else if (actionIdentifier === 'not_taken') {
         stopAlarm();
+        await ReminderEngine.stopAlarmNotificationPulse();
         setRootAlarmDose(null);
-        ReminderEngine.recordDoseResponse(doseId, 'not_taken');
-        StudentApi.submitDoseAnswer(doseId, 'not_taken').catch(() => {});
+        setRootDueDoses([]);
+        for (const id of doseIds) {
+          await ReminderEngine.recordDoseResponse(id, 'not_taken');
+          StudentApi.submitDoseAnswer(id, 'not_taken').catch(() => {});
+        }
       } else {
         const dose = extractDoseFromData(data);
         if (dose && isDue(dose)) {
-          setRootAlarmDose(dose);
-          startContinuousAlarm().catch(() => {});
+          triggerUnifiedAlarm(dose, data);
         }
       }
     });
@@ -140,28 +235,40 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
 
-      {/* Root Full-Screen Alarm Takeover: Renders instantly on top of ALL screens & lockscreen */}
+      {/* Root Full-Screen Alarm Takeover: Renders on top of ALL screens & lockscreen */}
       <AlarmTakeoverModal
         visible={Boolean(rootAlarmDose)}
         dose={rootAlarmDose}
         profile={profile}
-        allDueDoses={rootAlarmDose ? [rootAlarmDose] : []}
-        allTodayDoses={rootAlarmDose ? [rootAlarmDose] : []}
-        onTakeDose={async (doseId, status, lateMinutes) => {
+        allDueDoses={rootDueDoses.length > 0 ? rootDueDoses : (rootAlarmDose ? [rootAlarmDose] : [])}
+        allTodayDoses={allDoses}
+        onTakeDose={async (doseIds, status, lateMinutes) => {
           stopAlarm();
+          await ReminderEngine.stopAlarmNotificationPulse();
           setRootAlarmDose(null);
-          await ReminderEngine.recordDoseResponse(doseId, status, lateMinutes);
-          await StudentApi.submitDoseAnswer(doseId, status).catch(() => {});
+          setRootDueDoses([]);
+          const ids = Array.isArray(doseIds) ? doseIds : [doseIds];
+          for (const id of ids) {
+            await ReminderEngine.recordDoseResponse(id, status, lateMinutes);
+            StudentApi.submitDoseAnswer(id, status).catch(() => {});
+          }
         }}
-        onNotTaken={async (doseId) => {
+        onNotTaken={async (doseIds) => {
           stopAlarm();
+          await ReminderEngine.stopAlarmNotificationPulse();
           setRootAlarmDose(null);
-          await ReminderEngine.recordDoseResponse(doseId, 'not_taken');
-          await StudentApi.submitDoseAnswer(doseId, 'not_taken').catch(() => {});
+          setRootDueDoses([]);
+          const ids = Array.isArray(doseIds) ? doseIds : [doseIds];
+          for (const id of ids) {
+            await ReminderEngine.recordDoseResponse(id, 'not_taken');
+            StudentApi.submitDoseAnswer(id, 'not_taken').catch(() => {});
+          }
         }}
-        onDismiss={() => {
+        onDismiss={async () => {
           stopAlarm();
+          await ReminderEngine.stopAlarmNotificationPulse();
           setRootAlarmDose(null);
+          setRootDueDoses([]);
         }}
       />
 

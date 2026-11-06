@@ -15,8 +15,6 @@ import { NextDoseCard } from '../../src/components/NextDoseCard';
 import { RecoveryCard } from '../../src/components/RecoveryCard';
 import { TodayTimeline } from '../../src/components/TodayTimeline';
 import { HomeSkeletonLoader } from '../../src/components/SkeletonLoader';
-import { AlarmTakeoverModal } from '../../src/components/AlarmTakeoverModal';
-import * as Notifications from 'expo-notifications';
 import { StudentApi } from '../../src/services/student-api';
 import { ReminderEngine } from '../../src/services/reminder-engine';
 import {
@@ -122,91 +120,10 @@ export default function StudentHomeScreen() {
     }
   };
 
-  // Stop continuous audio loop if user leaves the app (presses Home / app switch)
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'background' || nextState === 'inactive') {
-        stopAlarm();
-        setActiveAlarmDose(null);
-      }
-    });
-    return () => sub.remove();
-  }, []);
+    loadStudentData();
 
-  useEffect(() => {
-    loadStudentData().then((res) => {
-      if (res?.dList) checkDueAlarms(res.dList);
-    });
-
-    // Handle user tapping notifications or interactive action buttons from lock screen / notification drawer
-    const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data;
-      const targetDoseId = data?.doseId as string | undefined;
-      const actionId = response.actionIdentifier;
-
-      if (actionId === 'taken' && targetDoseId) {
-        handleAnswerDose(targetDoseId, 'taken');
-      } else if (actionId === 'taken_late' && targetDoseId) {
-        handleAnswerDose(targetDoseId, 'taken_late');
-      } else if (actionId === 'not_taken' && targetDoseId) {
-        handleAnswerDose(targetDoseId, 'not_taken');
-      } else if (targetDoseId) {
-        // Tapped directly on notification banner -> only show full takeover if currently due
-        const targetDose = dosesRef.current.find((d) => d.id === targetDoseId);
-        if (targetDose && isDoseDueNow(targetDose)) {
-          setActiveAlarmDose(targetDose);
-          startContinuousAlarm();
-        }
-      }
-    });
-
-    // Handle foreground arrival of scheduled alarm notification
-    const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
-      const targetDoseId = notification.request.content.data?.doseId as string | undefined;
-      if (!targetDoseId) return;
-      const targetDose = dosesRef.current.find((d) => d.id === targetDoseId);
-      if (targetDose && isDoseDueNow(targetDose)) {
-        setActiveAlarmDose(targetDose);
-        startContinuousAlarm();
-      }
-    });
-
-    // Handle Notifee Full-Screen lockscreen alarm wakeup
-    let unsubscribeNotifee: (() => void) | null = null;
-    if (Platform.OS === 'android') {
-      try {
-        const notifee = require('@notifee/react-native').default;
-        if (notifee) {
-          notifee.getInitialNotification().then((initial: any) => {
-            const doseId = initial?.notification?.data?.doseId;
-            if (doseId) {
-              const target = dosesRef.current.find((d) => d.id === doseId);
-              if (target && isDoseDueNow(target)) {
-                setActiveAlarmDose(target);
-                startContinuousAlarm();
-              }
-            }
-          });
-          unsubscribeNotifee = notifee.onForegroundEvent(({ detail }: any) => {
-            const doseId = detail.notification?.data?.doseId;
-            if (doseId) {
-              const target = dosesRef.current.find((d) => d.id === doseId);
-              if (target && isDoseDueNow(target)) {
-                setActiveAlarmDose(target);
-                startContinuousAlarm();
-              }
-            }
-          });
-        }
-      } catch {}
-    }
-
-    // 1. High-precision 1-second clock: checks current second against target alarm time with ZERO lag
-    const clockInterval = setInterval(() => {
-      checkDueAlarms(dosesRef.current);
-    }, 1000);
-
-    // 2. High-speed 2.5-second background sync: catches live doctor prescriptions immediately
+    // High-speed 2.5-second background sync: catches live doctor prescriptions immediately
     const pollInterval = setInterval(async () => {
       try {
         const freshDoses = await StudentApi.getDoses();
@@ -215,11 +132,10 @@ export default function StudentHomeScreen() {
 
         setDoses(freshDoses);
         dosesRef.current = freshDoses;
-        checkDueAlarms(freshDoses);
 
         if (prevKey !== freshKey) {
           const curProf = await StudentApi.getProfile();
-          ReminderEngine.syncAndScheduleAll(freshDoses, curProf.meal_times, curProf).catch(() => {});
+          ReminderEngine.syncAndScheduleAll(freshDoses, curProf?.meal_times, curProf).catch(() => {});
         }
       } catch (err) {
         console.warn('Dose check error:', err);
@@ -227,10 +143,6 @@ export default function StudentHomeScreen() {
     }, 2500);
 
     return () => {
-      responseSub.remove();
-      receivedSub.remove();
-      if (unsubscribeNotifee) unsubscribeNotifee();
-      clearInterval(clockInterval);
       clearInterval(pollInterval);
     };
   }, []);
@@ -337,24 +249,6 @@ export default function StudentHomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* 1. Full-Screen Alarm Takeover (Exact Match to Reference Image) */}
-      <AlarmTakeoverModal
-        visible={Boolean(activeAlarmDose)}
-        dose={activeAlarmDose}
-        allDueDoses={doses.filter(
-          (d) =>
-            (d.status === 'scheduled' || d.status === 'unconfirmed') &&
-            (d.scheduled_at === activeAlarmDose?.scheduled_at ||
-              d.time === activeAlarmDose?.time ||
-              d.scheduled_time === activeAlarmDose?.scheduled_time)
-        )}
-        allTodayDoses={doses}
-        profile={profile}
-        onTakeDose={handleAnswerDose}
-        onNotTaken={(doseId) => handleAnswerDose(doseId, 'not_taken')}
-        onDismiss={handleDismiss}
-      />
-
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}

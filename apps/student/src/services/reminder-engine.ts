@@ -262,8 +262,22 @@ export class ReminderEngine {
                     id: 'default',
                   },
                   pressAction: {
-                    id: 'default',
+                    id: 'open_alarm',
                   },
+                  actions: [
+                    {
+                      title: '✓ Mark Taken',
+                      pressAction: { id: 'mark_taken' },
+                    },
+                    {
+                      title: '🕒 Snooze 5m',
+                      pressAction: { id: 'snooze' },
+                    },
+                    {
+                      title: '✕ Not Taken',
+                      pressAction: { id: 'not_taken' },
+                    },
+                  ],
                   visibility: AndroidVisibility.PUBLIC,
                   autoCancel: false,
                   ongoing: true,
@@ -277,13 +291,15 @@ export class ReminderEngine {
                 },
               }
             );
+            scheduledCount += group.doses.length;
+            continue; // Dedicated Notifee trigger arms Android; skip Expo duplication
           }
         } catch (notifErr) {
           console.warn('[REMINDER ENGINE] Full-screen intent scheduling note:', notifErr);
         }
       }
 
-      // 2. Expo Notifications Trigger (acts as backup & handles notification drawer)
+      // 2. Non-Android / iOS Fallback Trigger
       try {
         await Notifications.scheduleNotificationAsync({
           identifier: uniqueNotifId,
@@ -378,6 +394,146 @@ export class ReminderEngine {
     });
 
     OfflineQueue.flush().catch(() => {});
+  }
+
+  private static notificationPulseTimer: any = null;
+  private static isPulsing = false;
+
+  /**
+   * Start repeated notification alerts every 3 seconds until student acts
+   */
+  static startAlarmNotificationPulse(payload: {
+    title: string;
+    body: string;
+    doseIds: string[];
+    data: any;
+  }): void {
+    if (this.isPulsing) return;
+    this.isPulsing = true;
+
+    let pulseCount = 0;
+    const maxPulses = 15; // Loop for ~45-50 seconds
+
+    const sendPulse = async () => {
+      if (!this.isPulsing || pulseCount >= maxPulses) {
+        this.stopAlarmNotificationPulse();
+        return;
+      }
+      pulseCount++;
+
+      try {
+        if (Platform.OS === 'android') {
+          const notifee = require('@notifee/react-native').default;
+          const { AndroidImportance, AndroidCategory, AndroidVisibility } = require('@notifee/react-native');
+          if (notifee) {
+            await notifee.displayNotification({
+              id: 'kiet_active_alarm_urgent',
+              title: `🔔 MEDICINE TIME: ${payload.title}`,
+              body: payload.body,
+              data: payload.data,
+              android: {
+                channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
+                importance: AndroidImportance.HIGH,
+                category: AndroidCategory.ALARM,
+                sound: 'chime_reminder',
+                lightUpScreen: true,
+                ongoing: true,
+                pressAction: { id: 'open_alarm' },
+                actions: [
+                  {
+                    title: '✓ Mark Taken',
+                    pressAction: { id: 'mark_taken' },
+                  },
+                  {
+                    title: '🕒 Snooze 5m',
+                    pressAction: { id: 'snooze' },
+                  },
+                ],
+                visibility: AndroidVisibility.PUBLIC,
+              },
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('Alarm notification pulse error:', e);
+      }
+    };
+
+    sendPulse();
+    this.notificationPulseTimer = setInterval(sendPulse, 3200);
+  }
+
+  /**
+   * Stop repeating notification alerts
+   */
+  static async stopAlarmNotificationPulse(): Promise<void> {
+    this.isPulsing = false;
+    if (this.notificationPulseTimer) {
+      clearInterval(this.notificationPulseTimer);
+      this.notificationPulseTimer = null;
+    }
+    try {
+      if (Platform.OS === 'android') {
+        const notifee = require('@notifee/react-native').default;
+        if (notifee) {
+          await notifee.cancelNotification('kiet_active_alarm_urgent');
+        }
+      }
+    } catch {}
+  }
+
+  /**
+   * Schedule a quick snooze for specified dose IDs
+   */
+  static async scheduleSnooze(doseIds: string[], minutes = 5): Promise<void> {
+    await this.stopAlarmNotificationPulse();
+    const snoozeDate = new Date(Date.now() + minutes * 60 * 1000);
+    const snoozeId = `kiet_snooze_${snoozeDate.getTime()}`;
+
+    if (Platform.OS === 'android') {
+      try {
+        const notifee = require('@notifee/react-native').default;
+        const { AndroidImportance, AndroidCategory, AndroidVisibility, TriggerType, AlarmType } = require('@notifee/react-native');
+        if (notifee) {
+          await notifee.createTriggerNotification(
+            {
+              id: snoozeId,
+              title: 'Snoozed Medicine Alert',
+              body: '5 minutes elapsed: Time to take your scheduled dose now',
+              data: {
+                doseId: doseIds[0],
+                doseIds: doseIds.join(','),
+                type: 'PRIMARY_REMINDER',
+              },
+              android: {
+                channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
+                importance: AndroidImportance.HIGH,
+                category: AndroidCategory.ALARM,
+                sound: 'chime_reminder',
+                lightUpScreen: true,
+                pressAction: { id: 'open_alarm' },
+                actions: [
+                  {
+                    title: '✓ Mark Taken',
+                    pressAction: { id: 'mark_taken' },
+                  },
+                ],
+                visibility: AndroidVisibility.PUBLIC,
+              },
+            },
+            {
+              type: TriggerType.TIMESTAMP,
+              timestamp: snoozeDate.getTime(),
+              alarmManager: {
+                type: AlarmType.SET_ALARM_CLOCK,
+              },
+            }
+          );
+        }
+      } catch (e) {
+        console.warn('Snooze schedule error:', e);
+      }
+    }
   }
 
   /**

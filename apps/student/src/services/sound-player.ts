@@ -263,7 +263,35 @@ export async function startContinuousAlarm(): Promise<void> {
       soundObject = sound;
       await soundObject.setIsLoopingAsync(true);
       await soundObject.setVolumeAsync(1.0);
+
+      // Audio loop guard: Automatically replays if sound finishes while still ringing
+      sound.setOnPlaybackStatusUpdate((status) => {
+        if (status.isLoaded && status.didJustFinish && isRinging) {
+          sound.replayAsync().catch(() => {});
+        }
+      });
+
       await soundObject.playAsync();
+
+      // Continuous loop interval: verifies playback and triggers repeated warning haptics every 2.5s
+      if (alarmLoopInterval) clearInterval(alarmLoopInterval);
+      alarmLoopInterval = setInterval(async () => {
+        if (!isRinging) {
+          clearInterval(alarmLoopInterval);
+          alarmLoopInterval = null;
+          return;
+        }
+        try {
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          if (soundObject) {
+            const status = await soundObject.getStatusAsync();
+            if (status.isLoaded && !status.isPlaying) {
+              await soundObject.replayAsync().catch(() => {});
+            }
+          }
+        } catch {}
+      }, 2500);
+
       return;
     } catch (e) {
       console.warn('[SOUND PLAYER] Continuous alarm error:', e);
@@ -321,6 +349,12 @@ export async function stopAlarm(): Promise<void> {
       currentHtmlAudio.currentTime = 0;
     } catch {}
   }
+
+  // Cancel any active notification buzz pulse
+  try {
+    const { ReminderEngine } = require('./reminder-engine');
+    ReminderEngine.stopAlarmNotificationPulse();
+  } catch {}
 }
 
 export function isAlarmRinging(): boolean {
