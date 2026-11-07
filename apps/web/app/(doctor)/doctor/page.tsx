@@ -243,7 +243,7 @@ function DoctorPortalContent() {
   };
 
   const handleAddTabletGroup = () => {
-    if (tabletGroups.length >= 4) return;
+    if (tabletGroups.length >= 8) return;
     const nextNum = tabletGroups.length + 1;
     const newGroup: TabletGroupState = {
       id: `tablet-${nextNum}`,

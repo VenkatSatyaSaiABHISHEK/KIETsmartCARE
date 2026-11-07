@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     const slot =
       currentHour < 12 ? "morning" : currentHour < 17 ? "afternoon" : currentHour < 21 ? "evening" : "night";
 
-    // 4. Create or reuse an active test visit
+    // 4. Create or reuse an active test visit (ensure < 4 medications to respect database limit)
     const { data: existingVisit } = await supabase
       .from("visits")
       .select("id")
@@ -104,7 +104,19 @@ export async function POST(req: NextRequest) {
       .limit(1)
       .maybeSingle();
 
-    let visitId = existingVisit?.id;
+    let visitId: string | null = null;
+
+    if (existingVisit) {
+      const { count } = await supabase
+        .from("visit_medications")
+        .select("id", { count: "exact", head: true })
+        .eq("visit_id", existingVisit.id);
+
+      // Only reuse if fewer than 4 medications are already attached
+      if ((count ?? 0) < 4) {
+        visitId = existingVisit.id;
+      }
+    }
 
     if (!visitId) {
       const { data: newVisit, error: visitErr } = await supabase

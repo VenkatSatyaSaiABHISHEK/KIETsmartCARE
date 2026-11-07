@@ -195,8 +195,8 @@ export default function DoctorTestAlarmPage() {
               <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] mb-2">
                 Step 2: Tablet Label
               </label>
-              <div className="grid grid-cols-4 gap-2">
-                {["Tablet 1", "Tablet 2", "Tablet 3", "Tablet 4"].map((t) => (
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-2">
+                {["Tablet 1", "Tablet 2", "Tablet 3", "Tablet 4", "Tablet 5", "Tablet 6"].map((t) => (
                   <button
                     key={t}
                     type="button"
@@ -211,6 +211,13 @@ export default function DoctorTestAlarmPage() {
                   </button>
                 ))}
               </div>
+              <input
+                type="text"
+                value={tabletLabel}
+                onChange={(e) => setTabletLabel(e.target.value)}
+                placeholder="Or custom name (e.g. Paracetamol 650mg)"
+                className="w-full px-3 py-2 text-xs border border-[#CBD5E1] rounded-lg focus:outline-none focus:border-[#0284C7] bg-[#F8FAFC]"
+              />
             </div>
 
             {/* Step 3: Alarm Timing */}

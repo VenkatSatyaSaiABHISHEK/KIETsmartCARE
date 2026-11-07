@@ -75,7 +75,11 @@
     "extra": {
       "router": {
         "origin": false
+      },
+      "eas": {
+        "projectId": "1adb9708-def8-48e9-9aa7-5afba88646fd"
       }
-    }
+    },
+    "owner": "inducodes"
   }
 }

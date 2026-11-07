@@ -1449,24 +1449,9 @@ ALTER TABLE visit_medications
 ALTER TABLE visit_medications
   ADD CONSTRAINT vm_total_doses_check CHECK (total_doses BETWEEN 1 AND 7);
 
--- max 4 medications per visit - enforce via trigger
-CREATE OR REPLACE FUNCTION enforce_max_medications_per_visit()
-RETURNS TRIGGER AS $$
-DECLARE
-  v_count INT;
-BEGIN
-  SELECT COUNT(*) INTO v_count FROM visit_medications WHERE visit_id = NEW.visit_id;
-  IF v_count >= 4 THEN
-    RAISE EXCEPTION 'A visit may have a maximum of 4 medications.';
-  END IF;
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
+-- Medication count per visit trigger removed (unlimited medications allowed)
 DROP TRIGGER IF EXISTS trg_max_medications ON visit_medications;
-CREATE TRIGGER trg_max_medications
-BEFORE INSERT ON visit_medications
-FOR EACH ROW EXECUTE FUNCTION enforce_max_medications_per_visit();
+DROP FUNCTION IF EXISTS enforce_max_medications_per_visit();
 
 -- Update dose_schedule to support grouping
 ALTER TABLE dose_schedule
