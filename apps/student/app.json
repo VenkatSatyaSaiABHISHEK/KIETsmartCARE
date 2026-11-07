@@ -61,9 +61,11 @@
         "expo-asset",
         {
           "assets": [
+            "./assets/sounds/loud_alarm.wav",
+            "./assets/sounds/loud_siren.wav",
+            "./assets/sounds/voice_dose_reminder.wav",
             "./assets/sounds/chime_reminder.wav",
-            "./assets/sounds/gentle_bell.wav",
-            "./assets/sounds/voice_dose_reminder.wav"
+            "./assets/sounds/gentle_bell.wav"
           ]
         }
       ],
