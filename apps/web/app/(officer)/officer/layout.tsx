@@ -13,7 +13,7 @@ export default function OfficerLayout({
       <OfficerMasthead />
 
       {/* 2. Page container: max-width 1600px, centered, side padding 72px desktop, 40px tablet, 20px phone */}
-      <main className="w-full flex-1 max-w-[1600px] mx-auto px-5 sm:px-10 lg:px-[72px] pb-16 sm:pb-8 flex flex-col">
+      <main className="w-full flex-1 max-w-[1600px] mx-auto px-5 sm:px-10 lg:px-[72px] pt-6 sm:pt-8 pb-16 sm:pb-8 flex flex-col">
         {children}
       </main>
 

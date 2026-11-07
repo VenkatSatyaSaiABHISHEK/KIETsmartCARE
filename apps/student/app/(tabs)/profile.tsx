@@ -10,7 +10,7 @@ import {
   Platform,
   Linking,
   Alert,
-  Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -19,16 +19,19 @@ import {
   LogOut,
   Clock,
   Volume2,
-  BatteryCharging,
-  ChevronRight,
-  X,
-  CheckCircle2,
+  VolumeX,
   Play,
+  Square,
   Check,
+  CheckCircle2,
   Sparkles,
   Bell,
   Mic,
   Radio,
+  ExternalLink,
+  ChevronRight,
+  ShieldCheck,
+  Settings,
 } from 'lucide-react-native';
 import { StudentApi } from '../../src/services/student-api';
 import { AuthService } from '../../src/services/auth';
@@ -37,11 +40,11 @@ import { ReminderEngine } from '../../src/services/reminder-engine';
 import {
   SOUND_OPTIONS,
   SoundTheme,
+  SoundOption,
   getSelectedSoundTheme,
   setSelectedSoundTheme,
   previewSound,
   stopPreviewSound,
-  playAlarmChime,
 } from '../../src/services/sound-player';
 import { formatTime12h } from '../../src/constants/shared';
 import Constants from 'expo-constants';
@@ -52,20 +55,18 @@ export default function ProfileScreen() {
   const [breakfast, setBreakfast] = useState('08:00');
   const [lunch, setLunch] = useState('13:00');
   const [dinner, setDinner] = useState('20:00');
-  const [isSaved, setIsSaved] = useState(false);
-  const [soundStatus, setSoundStatus] = useState<string | null>(null);
+  const [isSavingMeals, setIsSavingMeals] = useState(false);
+  const [mealSaveSuccess, setMealSaveSuccess] = useState(false);
+
   const [activeTheme, setActiveTheme] = useState<SoundTheme>(getSelectedSoundTheme());
   const [previewingTheme, setPreviewingTheme] = useState<SoundTheme | null>(null);
   const [isTestingAlarm, setIsTestingAlarm] = useState(false);
 
-  // Modal visibility states for the 3 popup buttons
-  const [activeModal, setActiveModal] = useState<'meals' | 'audio' | 'clinic' | null>(null);
-
-  const [contacts] = useState({
-    clinic: { label: 'Campus Health Clinic', phone: '+91-120-2983555' },
-    officer: { label: 'Campus Health Officer', phone: '+91-9876543210' },
-    doctor: { label: 'Campus OPD Doctor', phone: '+91-9876543211' },
-  });
+  const contacts = [
+    { label: 'Campus Health Clinic', role: 'OPD Desk & Triage', phone: '+91-120-2983555' },
+    { label: 'Campus OPD Doctor', role: 'Medical Officer On Duty', phone: '+91-9876543211' },
+    { label: 'Health Officer', role: 'Compliance & Student Welfare', phone: '+91-9876543210' },
+  ];
 
   useEffect(() => {
     async function load() {
@@ -76,37 +77,48 @@ export default function ProfileScreen() {
         setLunch(data.meal_times.lunch || '13:00');
         setDinner(data.meal_times.dinner || '20:00');
       }
+      setActiveTheme(getSelectedSoundTheme());
     }
     load();
+
+    return () => {
+      stopPreviewSound();
+    };
   }, []);
-
-  const handleSaveMealTimes = async () => {
-    await StudentApi.updateMealTimes({ breakfast, lunch, dinner });
-    const doses = await StudentApi.getDoses(true);
-    await ReminderEngine.syncAndScheduleAll(doses, { breakfast, lunch, dinner });
-    setIsSaved(true);
-    setTimeout(() => {
-      setIsSaved(false);
-      setActiveModal(null);
-    }, 1200);
-  };
-
-  const handleTestSound = async () => {
-    setSoundStatus('Playing chime...');
-    await playAlarmChime();
-    setTimeout(() => setSoundStatus('Chime played successfully!'), 1500);
-    setTimeout(() => setSoundStatus(null), 3500);
-  };
 
   const handleSelectSoundTheme = async (theme: SoundTheme) => {
     setActiveTheme(theme);
     await setSelectedSoundTheme(theme);
-    setPreviewingTheme(theme);
-    const title = SOUND_OPTIONS.find((s) => s.id === theme)?.title || 'Tone';
-    setSoundStatus(`Selected "${title}"`);
-    await previewSound(theme);
-    setTimeout(() => setPreviewingTheme(null), 3000);
-    setTimeout(() => setSoundStatus(null), 3500);
+  };
+
+  const handleTogglePreview = async (theme: SoundTheme) => {
+    if (previewingTheme === theme) {
+      await stopPreviewSound();
+      setPreviewingTheme(null);
+    } else {
+      await stopPreviewSound();
+      setPreviewingTheme(theme);
+      await previewSound(theme);
+      // Auto-clear previewing state after 4 seconds
+      setTimeout(() => {
+        setPreviewingTheme((curr) => (curr === theme ? null : curr));
+      }, 4200);
+    }
+  };
+
+  const handleSaveMealTimes = async () => {
+    setIsSavingMeals(true);
+    try {
+      await StudentApi.updateMealTimes({ breakfast, lunch, dinner });
+      const doses = await StudentApi.getDoses(true);
+      await ReminderEngine.syncAndScheduleAll(doses, { breakfast, lunch, dinner }, profile);
+      setMealSaveSuccess(true);
+      setTimeout(() => setMealSaveSuccess(false), 2400);
+    } catch {
+      Alert.alert('Error', 'Failed to update meal timings. Please try again.');
+    } finally {
+      setIsSavingMeals(false);
+    }
   };
 
   const handleTestWakeupAlarm = async () => {
@@ -114,8 +126,8 @@ export default function ProfileScreen() {
     await ReminderEngine.triggerImmediateAlarmTest(5, profile?.full_name || 'Student');
     Alert.alert(
       'Wakeup Alarm Scheduled (5s)',
-      'Lock your phone or press home now! In 5 seconds, your screen will turn ON, bypass lockscreen, and ring aloud.',
-      [{ text: 'I understand' }]
+      'Lock your phone now or press Home! In 5 seconds, your display will wake up with the full-screen medicine takeover and your loud alarm tone.',
+      [{ text: 'Got it, locking phone' }]
     );
     setTimeout(() => setIsTestingAlarm(false), 5500);
   };
@@ -130,7 +142,7 @@ export default function ProfileScreen() {
     try {
       await Linking.openSettings();
     } catch {
-      Alert.alert('Settings', 'Please open Android Settings > Apps to manage permissions.');
+      Alert.alert('Settings', 'Please open Android Settings > Apps > KIET Smart Care.');
     }
   };
 
@@ -160,6 +172,12 @@ export default function ProfileScreen() {
     await handleOpenAppInfo();
   };
 
+  const handleDial = (phone: string) => {
+    Linking.openURL(`tel:${phone}`).catch(() => {
+      Alert.alert('Helpline Number', phone);
+    });
+  };
+
   const handleLogout = async () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out from your student account?', [
       { text: 'Cancel', style: 'cancel' },
@@ -174,416 +192,384 @@ export default function ProfileScreen() {
     ]);
   };
 
+  const renderSoundIcon = (iconName: string, isSelected: boolean) => {
+    const color = isSelected ? '#0284C7' : '#64748B';
+    const size = 18;
+    switch (iconName) {
+      case 'Radio':
+        return <Radio size={size} color={color} />;
+      case 'Volume2':
+        return <Volume2 size={size} color={color} />;
+      case 'Mic':
+        return <Mic size={size} color={color} />;
+      case 'Sparkles':
+        return <Sparkles size={size} color={color} />;
+      case 'Bell':
+      default:
+        return <Bell size={size} color={color} />;
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Profile Identity Card */}
-        <View style={styles.profileHeader}>
-          <View style={styles.avatarCircle}>
-            <User size={34} color="#0284C7" />
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* =========================================================================
+            1. IDENTITY CARD: EXECUTIVE CLOUD HEADER
+        ========================================================================= */}
+        <View style={styles.identityCard}>
+          <View style={styles.avatarRing}>
+            <View style={styles.avatarInner}>
+              <User size={28} color="#0284C7" />
+            </View>
           </View>
-          <Text style={styles.studentName}>{profile?.full_name || 'Student'}</Text>
-          <Text style={styles.rollNumber}>{profile?.roll_number || 'KIET-STUDENT'}</Text>
-          <Text style={styles.deptText}>
-            {profile?.department || 'Engineering'} &bull; Year {profile?.year || 1}
+
+          <View style={styles.identityDetails}>
+            <View style={styles.nameRow}>
+              <Text style={styles.studentName} numberOfLines={1}>
+                {profile?.full_name || 'Student'}
+              </Text>
+              <View style={styles.verifiedDotBadge}>
+                <View style={styles.pulsingGreenDot} />
+                <Text style={styles.verifiedText}>Active</Text>
+              </View>
+            </View>
+
+            <View style={styles.chipsRow}>
+              <View style={styles.chipMono}>
+                <Text style={styles.chipMonoText}>{profile?.roll_number || 'KIET-STUDENT'}</Text>
+              </View>
+              <View style={styles.chipSecondary}>
+                <Text style={styles.chipSecondaryText}>
+                  {profile?.department || 'CSE'} &bull; Year {profile?.year || 1}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* =========================================================================
+            2. SOUND LAB: HIGH-DECIBEL AUDIO SETTINGS
+        ========================================================================= */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionEyebrow}>HIGH-DECIBEL ALARM AUDIO</Text>
+          <Text style={styles.sectionSubtitle}>
+            Engineered high-frequency tones designed to wake students across noisy dormitories
           </Text>
         </View>
 
-        {/* 3 Compact Action Button Cards */}
-        <View style={styles.buttonsList}>
-          {/* Button Card 1: Meal Timings */}
-          <TouchableOpacity
-            style={styles.actionCard}
-            onPress={() => setActiveModal('meals')}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.cardIconBox, { backgroundColor: '#E0F2FE' }]}>
-              <Clock size={20} color="#0284C7" />
-            </View>
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle}>Daily Meal Timings</Text>
-              <Text style={styles.cardSubtitle}>
-                {formatTime12h(breakfast)} &bull; {formatTime12h(lunch)} &bull; {formatTime12h(dinner)}
+        <View style={styles.cardContainer}>
+          {SOUND_OPTIONS.map((option, idx) => {
+            const isSelected = activeTheme === option.id;
+            const isPreviewing = previewingTheme === option.id;
+            const isLast = idx === SOUND_OPTIONS.length - 1;
+
+            return (
+              <TouchableOpacity
+                key={option.id}
+                style={[
+                  styles.soundRow,
+                  isSelected && styles.soundRowActive,
+                  !isLast && styles.borderDivider,
+                ]}
+                onPress={() => handleSelectSoundTheme(option.id)}
+                activeOpacity={0.7}
+              >
+                {/* Radio selection circle */}
+                <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
+                  {isSelected && <View style={styles.radioDot} />}
+                </View>
+
+                {/* Sound Info */}
+                <View style={styles.soundInfoCol}>
+                  <View style={styles.soundTitleRow}>
+                    <Text style={[styles.soundTitle, isSelected && styles.soundTitleActive]}>
+                      {option.title}
+                    </Text>
+                    {option.badge && (
+                      <View
+                        style={[
+                          styles.badgePill,
+                          option.badge === 'RECOMMENDED' && styles.badgePillEmerald,
+                          option.badge === 'EXTRA LOUD' && styles.badgePillAmber,
+                          option.badge === 'VOICE' && styles.badgePillSky,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.badgeText,
+                            option.badge === 'RECOMMENDED' && styles.badgeTextEmerald,
+                            option.badge === 'EXTRA LOUD' && styles.badgeTextAmber,
+                            option.badge === 'VOICE' && styles.badgeTextSky,
+                          ]}
+                        >
+                          {option.badge}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={styles.soundDesc}>{option.subtitle}</Text>
+                </View>
+
+                {/* Preview Audition Button */}
+                <TouchableOpacity
+                  style={[styles.previewBtn, isPreviewing && styles.previewBtnPlaying]}
+                  onPress={() => handleTogglePreview(option.id)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  activeOpacity={0.7}
+                >
+                  {isPreviewing ? (
+                    <Square size={13} color="#FFFFFF" fill="#FFFFFF" />
+                  ) : (
+                    <Play size={13} color="#0284C7" fill="#0284C7" />
+                  )}
+                  <Text style={[styles.previewBtnText, isPreviewing && styles.previewBtnTextPlaying]}>
+                    {isPreviewing ? 'Stop' : 'Play'}
+                  </Text>
+                </TouchableOpacity>
+              </TouchableOpacity>
+            );
+          })}
+
+          {/* Test 5s Wakeup Alarm Button */}
+          <View style={styles.testWakeupBox}>
+            <TouchableOpacity
+              style={styles.testWakeupBtn}
+              onPress={handleTestWakeupAlarm}
+              disabled={isTestingAlarm}
+              activeOpacity={0.85}
+            >
+              {isTestingAlarm ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Volume2 size={16} color="#FFFFFF" />
+              )}
+              <Text style={styles.testWakeupBtnText}>
+                {isTestingAlarm ? 'Triggering Alarm in 5s...' : 'Test 5-Second Wakeup Alarm'}
               </Text>
-            </View>
-            <ChevronRight size={18} color="#94A3B8" />
-          </TouchableOpacity>
+            </TouchableOpacity>
+            <Text style={styles.testWakeupHint}>
+              Locks your screen &amp; verifies full-screen alarm volume and display takeover
+            </Text>
+          </View>
+        </View>
 
-          {/* Button Card 2: Sound Lab & Wakeup Test */}
-          <TouchableOpacity
-            style={styles.actionCard}
-            onPress={() => setActiveModal('audio')}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.cardIconBox, { backgroundColor: '#ECFDF5' }]}>
-              <Volume2 size={20} color="#059669" />
+        {/* =========================================================================
+            3. SCHEDULE TIMINGS: DAILY MEAL SCHEDULE
+        ========================================================================= */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionEyebrow}>DAILY MEAL SCHEDULE</Text>
+          <Text style={styles.sectionSubtitle}>
+            Prescription dose reminders automatically schedule around your daily meals
+          </Text>
+        </View>
+
+        <View style={styles.cardContainer}>
+          {/* Breakfast */}
+          <View style={[styles.mealTimingRow, styles.borderDivider]}>
+            <View style={styles.mealLeftCol}>
+              <View style={styles.mealIconTag}>
+                <Clock size={16} color="#0284C7" />
+              </View>
+              <View>
+                <Text style={styles.mealName}>Breakfast</Text>
+                <Text style={styles.mealFormattedTime}>{formatTime12h(breakfast)}</Text>
+              </View>
             </View>
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle}>Sound Lab &amp; Wakeup Test</Text>
-              <Text style={styles.cardSubtitle}>
-                {SOUND_OPTIONS.find((s) => s.id === activeTheme)?.title || 'Crystal Chime'} &bull; Test 5s Wakeup
+            <TextInput
+              style={styles.mealTimeInput}
+              value={breakfast}
+              onChangeText={setBreakfast}
+              placeholder="08:00"
+              placeholderTextColor="#94A3B8"
+              keyboardType="numbers-and-punctuation"
+              maxLength={5}
+            />
+          </View>
+
+          {/* Lunch */}
+          <View style={[styles.mealTimingRow, styles.borderDivider]}>
+            <View style={styles.mealLeftCol}>
+              <View style={styles.mealIconTag}>
+                <Clock size={16} color="#0284C7" />
+              </View>
+              <View>
+                <Text style={styles.mealName}>Lunch</Text>
+                <Text style={styles.mealFormattedTime}>{formatTime12h(lunch)}</Text>
+              </View>
+            </View>
+            <TextInput
+              style={styles.mealTimeInput}
+              value={lunch}
+              onChangeText={setLunch}
+              placeholder="13:00"
+              placeholderTextColor="#94A3B8"
+              keyboardType="numbers-and-punctuation"
+              maxLength={5}
+            />
+          </View>
+
+          {/* Dinner */}
+          <View style={styles.mealTimingRow}>
+            <View style={styles.mealLeftCol}>
+              <View style={styles.mealIconTag}>
+                <Clock size={16} color="#0284C7" />
+              </View>
+              <View>
+                <Text style={styles.mealName}>Dinner</Text>
+                <Text style={styles.mealFormattedTime}>{formatTime12h(dinner)}</Text>
+              </View>
+            </View>
+            <TextInput
+              style={styles.mealTimeInput}
+              value={dinner}
+              onChangeText={setDinner}
+              placeholder="20:00"
+              placeholderTextColor="#94A3B8"
+              keyboardType="numbers-and-punctuation"
+              maxLength={5}
+            />
+          </View>
+
+          {/* Save Button */}
+          <View style={styles.mealSaveFooter}>
+            <TouchableOpacity
+              style={[styles.saveMealBtn, mealSaveSuccess && styles.saveMealBtnSuccess]}
+              onPress={handleSaveMealTimes}
+              disabled={isSavingMeals}
+              activeOpacity={0.85}
+            >
+              {isSavingMeals ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : mealSaveSuccess ? (
+                <Check size={16} color="#FFFFFF" />
+              ) : (
+                <Clock size={16} color="#FFFFFF" />
+              )}
+              <Text style={styles.saveMealBtnText}>
+                {isSavingMeals
+                  ? 'Saving Timings...'
+                  : mealSaveSuccess
+                  ? 'Timings Saved & Synced!'
+                  : 'Save Schedule Changes'}
               </Text>
-            </View>
-            <ChevronRight size={18} color="#94A3B8" />
-          </TouchableOpacity>
+            </TouchableOpacity>
+          </View>
+        </View>
 
-          {/* Button Card 3: Campus Clinic Helpline */}
+        {/* =========================================================================
+            4. SYSTEM PERMISSIONS & DIAGNOSTICS
+        ========================================================================= */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionEyebrow}>DEVICE PRIVILEGES &amp; HEALTH</Text>
+          <Text style={styles.sectionSubtitle}>
+            Hardware permissions ensuring alarms wake up screen and fire with exact second precision
+          </Text>
+        </View>
+
+        <View style={styles.cardContainer}>
+          {/* Appear on top */}
           <TouchableOpacity
-            style={styles.actionCard}
-            onPress={() => setActiveModal('clinic')}
+            style={[styles.privilegeRow, styles.borderDivider]}
+            onPress={handleOpenOverlaySettings}
             activeOpacity={0.7}
           >
-            <View style={[styles.cardIconBox, { backgroundColor: '#FEF2F2' }]}>
-              <Phone size={20} color="#DC2626" />
+            <View style={styles.privilegeIconBox}>
+              <ShieldCheck size={18} color="#0284C7" />
             </View>
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle}>Campus Clinic Helpline</Text>
-              <Text style={styles.cardSubtitle}>Direct campus doctor emergency numbers</Text>
+            <View style={styles.privilegeInfoCol}>
+              <Text style={styles.privilegeTitle}>Appear on top (Lockscreen Takeover)</Text>
+              <Text style={styles.privilegeSub}>Allows medicine screen to wake phone when locked</Text>
             </View>
-            <ChevronRight size={18} color="#94A3B8" />
+            <ExternalLink size={16} color="#94A3B8" />
           </TouchableOpacity>
 
-          {/* Button Card 4: Permissions & Alarm Analyzer */}
+          {/* Exact Alarms */}
           <TouchableOpacity
-            style={styles.actionCard}
+            style={[styles.privilegeRow, styles.borderDivider]}
+            onPress={handleOpenExactAlarmSettings}
+            activeOpacity={0.7}
+          >
+            <View style={styles.privilegeIconBox}>
+              <Clock size={18} color="#059669" />
+            </View>
+            <View style={styles.privilegeInfoCol}>
+              <Text style={styles.privilegeTitle}>Exact Hardware Alarm Timing</Text>
+              <Text style={styles.privilegeSub}>Bypasses Android battery-saver delay</Text>
+            </View>
+            <ExternalLink size={16} color="#94A3B8" />
+          </TouchableOpacity>
+
+          {/* Diagnostic Setup Wizard Link */}
+          <TouchableOpacity
+            style={styles.privilegeRow}
             onPress={() => router.push('/setup')}
             activeOpacity={0.7}
           >
-            <View style={[styles.cardIconBox, { backgroundColor: '#FDF4FF' }]}>
-              <Sparkles size={20} color="#A855F7" />
+            <View style={styles.privilegeIconBox}>
+              <Settings size={18} color="#7C3AED" />
             </View>
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle}>Permissions &amp; Alarm Analyzer</Text>
-              <Text style={styles.cardSubtitle}>Re-check lockscreen takeover &amp; Android privileges</Text>
+            <View style={styles.privilegeInfoCol}>
+              <Text style={styles.privilegeTitle}>System Verification Wizard</Text>
+              <Text style={styles.privilegeSub}>Re-run automated device diagnostics &amp; live ticker</Text>
             </View>
             <ChevronRight size={18} color="#94A3B8" />
           </TouchableOpacity>
         </View>
 
-        {/* Sign Out Button */}
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
-          <LogOut size={16} color="#DC2626" />
-          <Text style={styles.logoutBtnText}>Sign Out</Text>
-        </TouchableOpacity>
-      </ScrollView>
-
-      {/* POPUP MODAL 1: Meal Timings */}
-      <Modal
-        visible={activeModal === 'meals'}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setActiveModal(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalTitleRow}>
-                <Clock size={18} color="#0284C7" />
-                <Text style={styles.modalTitle}>Daily Meal Timings</Text>
-              </View>
-              <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
-                <X size={18} color="#6B7280" />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.modalDesc}>
-              Medicine alarms automatically adjust around your daily meal times (30 minutes before or after food).
-            </Text>
-
-            <View style={styles.mealRow}>
-              <View>
-                <Text style={styles.mealLabel}>Breakfast</Text>
-                <Text style={styles.mealPreview}>{formatTime12h(breakfast)}</Text>
-              </View>
-              <TextInput
-                style={styles.timeInput}
-                value={breakfast}
-                onChangeText={setBreakfast}
-                placeholder="08:00"
-                keyboardType="numbers-and-punctuation"
-              />
-            </View>
-
-            <View style={styles.mealRow}>
-              <View>
-                <Text style={styles.mealLabel}>Lunch</Text>
-                <Text style={styles.mealPreview}>{formatTime12h(lunch)}</Text>
-              </View>
-              <TextInput
-                style={styles.timeInput}
-                value={lunch}
-                onChangeText={setLunch}
-                placeholder="13:00"
-                keyboardType="numbers-and-punctuation"
-              />
-            </View>
-
-            <View style={styles.mealRow}>
-              <View>
-                <Text style={styles.mealLabel}>Dinner</Text>
-                <Text style={styles.mealPreview}>{formatTime12h(dinner)}</Text>
-              </View>
-              <TextInput
-                style={styles.timeInput}
-                value={dinner}
-                onChangeText={setDinner}
-                placeholder="20:00"
-                keyboardType="numbers-and-punctuation"
-              />
-            </View>
-
-            <TouchableOpacity style={styles.saveBtn} onPress={handleSaveMealTimes}>
-              <Text style={styles.saveBtnText}>
-                {isSaved ? 'Meal Times Saved \u2713' : 'Save Meal Timings'}
-              </Text>
-            </TouchableOpacity>
-          </View>
+        {/* =========================================================================
+            5. EMERGENCY MEDICAL DIRECTORY
+        ========================================================================= */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionEyebrow}>CAMPUS MEDICAL HELPLINE</Text>
+          <Text style={styles.sectionSubtitle}>
+            Direct priority contacts for health emergencies &amp; prescription queries
+          </Text>
         </View>
-      </Modal>
 
-      {/* POPUP MODAL 2: Sound Lab & Background Wakeup Test */}
-      <Modal
-        visible={activeModal === 'audio'}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          stopPreviewSound();
-          setActiveModal(null);
-        }}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalContainer, { maxHeight: '90%' }]}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalTitleRow}>
-                <Volume2 size={18} color="#059669" />
-                <Text style={styles.modalTitle}>Sound Lab &amp; Wakeup Test</Text>
-              </View>
+        <View style={styles.cardContainer}>
+          {contacts.map((c, idx) => {
+            const isLast = idx === contacts.length - 1;
+            return (
               <TouchableOpacity
-                onPress={() => {
-                  stopPreviewSound();
-                  setActiveModal(null);
-                }}
-                style={styles.closeBtn}
+                key={c.phone}
+                style={[styles.helplineRow, !isLast && styles.borderDivider]}
+                onPress={() => handleDial(c.phone)}
+                activeOpacity={0.7}
               >
-                <X size={18} color="#6B7280" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.modalDesc}>
-                Customize your campus medicine alert tone and test the automatic screen takeover.
-              </Text>
-
-              {/* Sound Theme Selector (Sound Lab) */}
-              <View style={{ marginBottom: 14 }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F1B33', marginBottom: 8 }}>
-                  Select Your Alarm Tone:
-                </Text>
-                {SOUND_OPTIONS.map((opt) => {
-                  const isSelected = activeTheme === opt.id;
-                  const isPlaying = previewingTheme === opt.id;
-                  return (
-                    <TouchableOpacity
-                      key={opt.id}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        backgroundColor: isSelected ? '#EFF6FF' : '#F8FAFC',
-                        borderColor: isSelected ? '#0284C7' : '#E2E8F0',
-                        borderWidth: isSelected ? 2 : 1,
-                        borderRadius: 10,
-                        padding: 10,
-                        marginBottom: 8,
-                      }}
-                      onPress={() => handleSelectSoundTheme(opt.id)}
-                      activeOpacity={0.7}
-                    >
-                      <View
-                        style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: 18,
-                          backgroundColor: isSelected ? '#0284C7' : '#E2E8F0',
-                          justifyContent: 'center',
-                          alignItems: 'center',
-                          marginRight: 10,
-                        }}
-                      >
-                        {opt.id === 'chime' ? (
-                          <Sparkles size={18} color={isSelected ? '#FFFFFF' : '#475569'} />
-                        ) : opt.id === 'bell' ? (
-                          <Bell size={18} color={isSelected ? '#FFFFFF' : '#475569'} />
-                        ) : (
-                          <Mic size={18} color={isSelected ? '#FFFFFF' : '#475569'} />
-                        )}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: '700',
-                              color: isSelected ? '#0369A1' : '#0F1B33',
-                            }}
-                          >
-                            {opt.title}
-                          </Text>
-                          {isSelected && (
-                            <View
-                              style={{
-                                marginLeft: 6,
-                                backgroundColor: '#BAE6FD',
-                                paddingHorizontal: 6,
-                                paddingVertical: 1,
-                                borderRadius: 4,
-                              }}
-                            >
-                              <Text style={{ fontSize: 9, fontWeight: '800', color: '#0369A1' }}>ACTIVE</Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>{opt.subtitle}</Text>
-                      </View>
-                      <View
-                        style={{
-                          padding: 8,
-                          backgroundColor: isPlaying ? '#0284C7' : '#FFFFFF',
-                          borderRadius: 8,
-                          borderWidth: 1,
-                          borderColor: '#CBD5E1',
-                          marginLeft: 8,
-                        }}
-                      >
-                        {isPlaying ? (
-                          <Volume2 size={16} color="#FFFFFF" />
-                        ) : (
-                          <Play size={16} color="#0284C7" />
-                        )}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {soundStatus && (
-                <View style={[styles.statusToast, { marginBottom: 12 }]}>
-                  <CheckCircle2 size={14} color="#059669" />
-                  <Text style={styles.statusToastText}>{soundStatus}</Text>
+                <View style={styles.helplineIconBox}>
+                  <Phone size={17} color="#0284C7" />
                 </View>
-              )}
-
-              {/* 5-Second Real Alarm Wakeup Test */}
-              <View
-                style={{
-                  backgroundColor: '#F0FDF4',
-                  borderColor: '#86EFAC',
-                  borderWidth: 1,
-                  borderRadius: 10,
-                  padding: 12,
-                  marginBottom: 14,
-                }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534', marginBottom: 4 }}>
-                  Test Full-Screen Wakeup Alarm (5s Delay):
-                </Text>
-                <Text style={{ fontSize: 11, color: '#15803D', lineHeight: 15, marginBottom: 10 }}>
-                  Tap below, then immediately press your phone&apos;s power button to lock your screen. In 5 seconds, your phone will turn ON, bypass lockscreen, and ring aloud!
-                </Text>
-                <TouchableOpacity
-                  style={[styles.modalActionBtn, { backgroundColor: '#16A34A', borderColor: '#15803D' }]}
-                  onPress={handleTestWakeupAlarm}
-                  disabled={isTestingAlarm}
-                >
-                  <Clock size={16} color="#FFFFFF" />
-                  <Text style={[styles.modalActionBtnText, { color: '#FFFFFF', fontWeight: '700' }]}>
-                    {isTestingAlarm ? 'Alarm Scheduled! Lock screen now...' : '🚀 Trigger 5-Second Wakeup Alarm'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* System Alarm & Background Health Info */}
-              <View style={{ backgroundColor: '#F1F5F9', borderRadius: 8, padding: 12, marginBottom: 12 }}>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F1B33', marginBottom: 4 }}>
-                  System Alarm Status:
-                </Text>
-                <Text style={{ fontSize: 11, color: '#475569', lineHeight: 16 }}>
-                  &bull; <Text style={{ fontWeight: '600' }}>Exact Alarms</Text>: Auto-Granted by Android 14 ✓{'\n'}
-                  &bull; <Text style={{ fontWeight: '600' }}>Full Screen Intent</Text>: Configured (Wakes Screen) ✓{'\n'}
-                  &bull; <Text style={{ fontWeight: '600' }}>Audio Channel</Text>: ALARM Stream (Bypasses Mute) ✓{'\n'}
-                  &bull; <Text style={{ fontWeight: '600' }}>Battery</Text>: Choose &ldquo;Unrestricted&rdquo; for optimal reliability
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                style={[styles.modalActionBtn, { backgroundColor: '#0F1B33' }]}
-                onPress={handleOpenAppInfo}
-              >
-                <BatteryCharging size={16} color="#FFFFFF" />
-                <Text style={[styles.modalActionBtnText, { color: '#FFFFFF' }]}>Open App Info &amp; Battery Settings ⚙️</Text>
+                <View style={styles.helplineInfoCol}>
+                  <Text style={styles.helplineName}>{c.label}</Text>
+                  <Text style={styles.helplineRole}>{c.role}</Text>
+                  <Text style={styles.helplinePhone}>{c.phone}</Text>
+                </View>
+                <View style={styles.callBadge}>
+                  <Text style={styles.callBadgeText}>Call Now</Text>
+                </View>
               </TouchableOpacity>
-            </ScrollView>
-          </View>
+            );
+          })}
         </View>
-      </Modal>
 
-      {/* POPUP MODAL 3: Campus Clinic Helpline */}
-      <Modal
-        visible={activeModal === 'clinic'}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setActiveModal(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalTitleRow}>
-                <Phone size={18} color="#DC2626" />
-                <Text style={styles.modalTitle}>Clinic Helpline</Text>
-              </View>
-              <TouchableOpacity onPress={() => setActiveModal(null)} style={styles.closeBtn}>
-                <X size={18} color="#6B7280" />
-              </TouchableOpacity>
-            </View>
+        {/* =========================================================================
+            6. ACCOUNT ACTIONS & FOOTER
+        ========================================================================= */}
+        <View style={styles.footerContainer}>
+          <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
+            <LogOut size={16} color="#DC2626" />
+            <Text style={styles.logoutBtnText}>Sign Out of KIET Smart Care</Text>
+          </TouchableOpacity>
 
-            <Text style={styles.modalDesc}>
-              Tap any contact below to place an immediate phone call to the campus clinic:
-            </Text>
-
-            <TouchableOpacity
-              style={styles.helplineRow}
-              onPress={() => Linking.openURL(`tel:${contacts.clinic.phone}`)}
-            >
-              <View>
-                <Text style={styles.helplineName}>{contacts.clinic.label}</Text>
-                <Text style={styles.helplineNumber}>{contacts.clinic.phone}</Text>
-              </View>
-              <Phone size={16} color="#DC2626" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.helplineRow}
-              onPress={() => Linking.openURL(`tel:${contacts.doctor.phone}`)}
-            >
-              <View>
-                <Text style={styles.helplineName}>{contacts.doctor.label}</Text>
-                <Text style={styles.helplineNumber}>{contacts.doctor.phone}</Text>
-              </View>
-              <Phone size={16} color="#0284C7" />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.helplineRow}
-              onPress={() => Linking.openURL(`tel:${contacts.officer.phone}`)}
-            >
-              <View>
-                <Text style={styles.helplineName}>{contacts.officer.label}</Text>
-                <Text style={styles.helplineNumber}>{contacts.officer.phone}</Text>
-              </View>
-              <Phone size={16} color="#059669" />
-            </TouchableOpacity>
-          </View>
+          <Text style={styles.buildInfoText}>
+            KIET Smart Care &bull; Institutional Medical Adherence Platform &bull; v2.4
+          </Text>
         </View>
-      </Modal>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -594,228 +580,479 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 32,
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === 'android' ? 24 : 16,
+    paddingBottom: 48,
   },
-  profileHeader: {
+
+  // 1. Identity Card
+  identityCard: {
+    flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    paddingVertical: 20,
-    paddingHorizontal: 16,
-    marginBottom: 16,
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 24,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
   },
-  avatarCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#E0F2FE',
-    alignItems: 'center',
+  avatarRing: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#F0F9FF',
+    borderWidth: 2,
+    borderColor: '#BAE6FD',
     justifyContent: 'center',
-    marginBottom: 10,
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  avatarInner: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#E0F2FE',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  identityDetails: {
+    flex: 1,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
   },
   studentName: {
     fontSize: 18,
-    fontWeight: '800',
-    color: '#0F1B33',
-    letterSpacing: -0.2,
+    fontWeight: '700',
+    color: '#0F172A',
+    flex: 1,
+    marginRight: 8,
+    letterSpacing: -0.3,
   },
-  rollNumber: {
+  verifiedDotBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#ECFDF5',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  pulsingGreenDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#059669',
+  },
+  verifiedText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  chipsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chipMono: {
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  chipMonoText: {
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  chipSecondary: {
+    backgroundColor: '#F8FAFC',
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+  },
+  chipSecondaryText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+
+  // Section Headers
+  sectionHeaderRow: {
+    marginBottom: 10,
+    marginTop: 8,
+    paddingHorizontal: 2,
+  },
+  sectionEyebrow: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    color: '#475569',
+    textTransform: 'uppercase',
+  },
+  sectionSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+    lineHeight: 17,
+  },
+
+  // Base Card Container
+  cardContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 24,
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  borderDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+
+  // Sound Rows
+  soundRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  soundRowActive: {
+    backgroundColor: '#F0F9FF',
+  },
+  radioCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#CBD5E1',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  radioCircleActive: {
+    borderColor: '#0284C7',
+    backgroundColor: '#FFFFFF',
+  },
+  radioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#0284C7',
+  },
+  soundInfoCol: {
+    flex: 1,
+  },
+  soundTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 3,
+  },
+  soundTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1E293B',
+  },
+  soundTitleActive: {
+    fontWeight: '700',
+    color: '#0369A1',
+  },
+  badgePill: {
+    paddingVertical: 1,
+    paddingHorizontal: 6,
+    borderRadius: 4,
+    backgroundColor: '#F1F5F9',
+  },
+  badgePillEmerald: {
+    backgroundColor: '#D1FAE5',
+  },
+  badgePillAmber: {
+    backgroundColor: '#FEF3C7',
+  },
+  badgePillSky: {
+    backgroundColor: '#E0F2FE',
+  },
+  badgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: '#475569',
+  },
+  badgeTextEmerald: {
+    color: '#065F46',
+  },
+  badgeTextAmber: {
+    color: '#92400E',
+  },
+  badgeTextSky: {
+    color: '#0369A1',
+  },
+  soundDesc: {
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 16,
+  },
+  previewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: '#F0F9FF',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+  },
+  previewBtnPlaying: {
+    backgroundColor: '#0284C7',
+    borderColor: '#0284C7',
+  },
+  previewBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  previewBtnTextPlaying: {
+    color: '#FFFFFF',
+  },
+
+  // Test Wakeup Box
+  testWakeupBox: {
+    padding: 16,
+    backgroundColor: '#F8FAFC',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    alignItems: 'center',
+  },
+  testWakeupBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    width: '100%',
+    height: 46,
+    backgroundColor: '#0F172A',
+    borderRadius: 12,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  testWakeupBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  testWakeupHint: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 8,
+    textAlign: 'center',
+  },
+
+  // Meal Timings Rows
+  mealTimingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  mealLeftCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  mealIconTag: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#F0F9FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+  },
+  mealName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  mealFormattedTime: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  mealTimeInput: {
+    fontSize: 15,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontWeight: '700',
+    color: '#0F172A',
+    textAlign: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    minWidth: 84,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    backgroundColor: '#F8FAFC',
+  },
+  mealSaveFooter: {
+    padding: 14,
+    backgroundColor: '#F8FAFC',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  saveMealBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    width: '100%',
+    height: 44,
+    backgroundColor: '#0284C7',
+    borderRadius: 10,
+  },
+  saveMealBtnSuccess: {
+    backgroundColor: '#059669',
+  },
+  saveMealBtnText: {
     fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+
+  // Privileges Rows
+  privilegeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  privilegeIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  privilegeInfoCol: {
+    flex: 1,
+  },
+  privilegeTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  privilegeSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+  },
+
+  // Helpline Rows
+  helplineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  helplineIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#F0F9FF',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  helplineInfoCol: {
+    flex: 1,
+  },
+  helplineName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  helplineRole: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  helplinePhone: {
+    fontSize: 12,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     fontWeight: '700',
     color: '#0284C7',
     marginTop: 2,
   },
-  deptText: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
+  callBadge: {
+    backgroundColor: '#0284C7',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
   },
-  buttonsList: {
-    gap: 10,
-    marginBottom: 16,
-  },
-  actionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  cardIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  cardContent: {
-    flex: 1,
-  },
-  cardTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F1B33',
-  },
-  cardSubtitle: {
+  callBadgeText: {
     fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+
+  // Footer & Logout
+  footerContainer: {
+    marginTop: 8,
+    alignItems: 'center',
+    gap: 14,
   },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#FEF2F2',
+    gap: 8,
+    width: '100%',
+    height: 48,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#FEE2E2',
-    borderRadius: 12,
-    paddingVertical: 12,
-    marginTop: 6,
+    borderColor: '#FECACA',
   },
   logoutBtnText: {
-    color: '#DC2626',
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 27, 51, 0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalContainer: {
-    width: '100%',
-    maxWidth: 380,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  modalTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F1B33',
-  },
-  closeBtn: {
-    padding: 4,
-  },
-  modalDesc: {
-    fontSize: 12,
-    color: '#64748B',
-    lineHeight: 17,
-    marginBottom: 16,
-  },
-  mealRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  mealLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#0F1B33',
-  },
-  mealPreview: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 1,
-  },
-  timeInput: {
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F1B33',
-    width: 80,
-    textAlign: 'center',
-    backgroundColor: '#F8FAFC',
-  },
-  saveBtn: {
-    backgroundColor: '#0284C7',
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 18,
-  },
-  saveBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
     fontSize: 14,
-  },
-  modalActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#F0F9FF',
-    borderWidth: 1,
-    borderColor: '#BAE6FD',
-    borderRadius: 10,
-    paddingVertical: 12,
-  },
-  modalActionBtnText: {
-    color: '#0284C7',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  statusToast: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 8,
-  },
-  statusToastText: {
-    fontSize: 12,
-    color: '#059669',
     fontWeight: '600',
+    color: '#DC2626',
   },
-  helplineRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  helplineName: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#0F1B33',
-  },
-  helplineNumber: {
-    fontSize: 12,
-    color: '#0284C7',
-    fontWeight: '700',
-    marginTop: 2,
+  buildInfoText: {
+    fontSize: 11,
+    color: '#94A3B8',
+    textAlign: 'center',
   },
 });

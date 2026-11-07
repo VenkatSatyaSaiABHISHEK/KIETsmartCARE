@@ -1,14 +1,15 @@
 import { Platform } from 'react-native';
-import { Audio } from 'expo-av';
+import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export type SoundTheme = 'chime' | 'bell' | 'voice';
+export type SoundTheme = 'loud_alarm' | 'loud_siren' | 'voice' | 'chime' | 'bell';
 
 export interface SoundOption {
   id: SoundTheme;
   title: string;
   subtitle: string;
+  badge?: string;
   icon: string;
   nativeAsset: any;
   webUrl: string;
@@ -16,34 +17,55 @@ export interface SoundOption {
 
 export const SOUND_OPTIONS: SoundOption[] = [
   {
+    id: 'loud_alarm',
+    title: 'Loud Digital Alarm (Loudest)',
+    subtitle: 'High-decibel digital alarm clock beeper — sharp, piercing & impossible to miss',
+    badge: 'RECOMMENDED',
+    icon: 'Radio',
+    nativeAsset: require('../../assets/sounds/loud_alarm.wav'),
+    webUrl: '/sounds/loud_alarm.mp3',
+  },
+  {
+    id: 'loud_siren',
+    title: 'Emergency Medical Siren',
+    subtitle: 'Dual-frequency emergency hospital siren — maximum room acoustic penetration',
+    badge: 'EXTRA LOUD',
+    icon: 'Volume2',
+    nativeAsset: require('../../assets/sounds/loud_siren.wav'),
+    webUrl: '/sounds/loud_siren.mp3',
+  },
+  {
+    id: 'voice',
+    title: 'Spoken Vocal Alert',
+    subtitle: 'Amplified vocal prompt: "Student, your time to take the medicine has come"',
+    badge: 'VOICE',
+    icon: 'Mic',
+    nativeAsset: require('../../assets/sounds/voice_dose_reminder.wav'),
+    webUrl: '/sounds/voice_dose_reminder.mp3',
+  },
+  {
     id: 'chime',
-    title: 'Crystal Medical Chime',
-    subtitle: 'Crisp, pleasant rising tone (Default medical grade chime)',
+    title: 'Crystal Medical Chime (Boosted)',
+    subtitle: 'Crisp, pleasant rising tone — boosted output for clear audibility',
+    badge: 'PLEASANT',
     icon: 'Sparkles',
     nativeAsset: require('../../assets/sounds/chime_reminder.wav'),
     webUrl: '/sounds/chime_reminder.mp3',
   },
   {
     id: 'bell',
-    title: 'Gentle Hospital Bell',
-    subtitle: 'Calm harmonic bell with soothing resonance',
+    title: 'Hospital Bell (Boosted)',
+    subtitle: 'Calm harmonic bell with soothing resonance — amplified volume',
+    badge: 'GENTLE',
     icon: 'Bell',
     nativeAsset: require('../../assets/sounds/gentle_bell.wav'),
     webUrl: '/sounds/gentle_bell.mp3',
-  },
-  {
-    id: 'voice',
-    title: 'Voice Dose Alert',
-    subtitle: 'Direct spoken prompt: "Student, time for your medicine"',
-    icon: 'Mic',
-    nativeAsset: require('../../assets/sounds/voice_dose_reminder.wav'),
-    webUrl: '/sounds/voice_dose_reminder.mp3',
   },
 ];
 
 const SOUND_PREF_KEY = '@kiet_selected_sound_theme';
 
-let currentTheme: SoundTheme = 'chime';
+let currentTheme: SoundTheme = 'loud_alarm';
 let soundObject: Audio.Sound | null = null;
 let previewSoundObject: Audio.Sound | null = null;
 let audioContext: AudioContext | null = null;
@@ -53,7 +75,7 @@ let isRinging = false;
 
 // Initialize saved sound theme from storage
 AsyncStorage.getItem(SOUND_PREF_KEY).then((saved) => {
-  if (saved && (saved === 'chime' || saved === 'bell' || saved === 'voice')) {
+  if (saved && (saved === 'loud_alarm' || saved === 'loud_siren' || saved === 'voice' || saved === 'chime' || saved === 'bell')) {
     currentTheme = saved as SoundTheme;
   }
 }).catch(() => {});
@@ -99,6 +121,8 @@ async function configureAudioMode(): Promise<void> {
         staysActiveInBackground: true,
         shouldDuckAndroid: false,
         playThroughEarpieceAndroid: false,
+        interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+        interruptionModeIOS: InterruptionModeIOS.DoNotMix,
       });
     } catch (e) {
       console.warn('[SOUND PLAYER] Failed to set audio mode:', e);
