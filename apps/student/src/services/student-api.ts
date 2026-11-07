@@ -60,7 +60,7 @@ async function setCached<T>(key: keyof CacheStore, data: T, rollNumber?: string)
   } catch {}
 }
 
-async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 8000): Promise<Response> {
+async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 15000): Promise<Response> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -321,7 +321,6 @@ export class StudentApi {
             scheduled_at,
             slot,
             meal_relation,
-            status,
             visit_medications (
               label,
               dose,
@@ -464,16 +463,21 @@ export class StudentApi {
     const studentId = session?.user_id;
     const rollNumber = session?.roll_number;
 
-    if (!forceFresh) {
+    if (!forceFresh && rollNumber) {
       // 0. Instant Cache Return
-      const cached = await getCached<PrescriptionRecord[]>('prescriptions');
-      if (cached !== null && cached !== undefined) {
+      const cached = await getCached<PrescriptionRecord[]>('prescriptions', rollNumber);
+      if (cached !== null && cached !== undefined && cached.length > 0) {
         StudentApi.fetchFreshPrescriptions(studentId, rollNumber).catch(() => {});
         return cached;
       }
     }
 
-    return await StudentApi.fetchFreshPrescriptions(studentId, rollNumber);
+    const fresh = await StudentApi.fetchFreshPrescriptions(studentId, rollNumber);
+    if (fresh.length === 0 && rollNumber) {
+      const fallbackCached = await getCached<PrescriptionRecord[]>('prescriptions', rollNumber);
+      if (fallbackCached && fallbackCached.length > 0) return fallbackCached;
+    }
+    return fresh;
   }
 
   private static async fetchFreshPrescriptions(studentId?: string, rollNumber?: string): Promise<PrescriptionRecord[]> {
@@ -484,11 +488,11 @@ export class StudentApi {
     // 1. Try Backend API (Primary then Alternate)
     for (const url of [baseUrl, fallbackUrl]) {
       try {
-        const res = await fetchWithTimeout(`${url}/api/student/dashboard?${q}`, {}, 8000);
+        const res = await fetchWithTimeout(`${url}/api/student/dashboard?${q}`, {}, 15000);
         if (res.ok) {
           const json = await res.json();
-          if (json.success && Array.isArray(json.prescriptions)) {
-            await setCached('prescriptions', json.prescriptions);
+          if (json.success && Array.isArray(json.prescriptions) && json.prescriptions.length > 0) {
+            await setCached('prescriptions', json.prescriptions, rollNumber);
             return json.prescriptions;
           }
         }
@@ -544,14 +548,20 @@ export class StudentApi {
               })),
             };
           });
-          await setCached('prescriptions', mapped);
-          return mapped;
+          if (mapped.length > 0) {
+            await setCached('prescriptions', mapped, rollNumber);
+            return mapped;
+          }
         }
       }
     } catch (e) {
       console.warn('Supabase getPrescriptions fallback error:', e);
     }
 
+    if (rollNumber) {
+      const existing = await getCached<PrescriptionRecord[]>('prescriptions', rollNumber);
+      if (existing) return existing;
+    }
     return [];
   }
 
@@ -563,16 +573,21 @@ export class StudentApi {
     const studentId = session?.user_id;
     const rollNumber = session?.roll_number;
 
-    if (!forceFresh) {
+    if (!forceFresh && rollNumber) {
       // 0. Instant Cache Return
-      const cached = await getCached<any[]>('history');
-      if (cached !== null && cached !== undefined) {
+      const cached = await getCached<any[]>('history', rollNumber);
+      if (cached !== null && cached !== undefined && cached.length > 0) {
         StudentApi.fetchFreshHistory(studentId, rollNumber).catch(() => {});
         return cached;
       }
     }
 
-    return await StudentApi.fetchFreshHistory(studentId, rollNumber);
+    const fresh = await StudentApi.fetchFreshHistory(studentId, rollNumber);
+    if (fresh.length === 0 && rollNumber) {
+      const fallbackCached = await getCached<any[]>('history', rollNumber);
+      if (fallbackCached && fallbackCached.length > 0) return fallbackCached;
+    }
+    return fresh;
   }
 
   private static async fetchFreshHistory(studentId?: string, rollNumber?: string): Promise<any[]> {
@@ -583,11 +598,11 @@ export class StudentApi {
     // 1. Try Backend API (Primary then Alternate)
     for (const url of [baseUrl, fallbackUrl]) {
       try {
-        const res = await fetchWithTimeout(`${url}/api/student/dashboard?${q}`, {}, 8000);
+        const res = await fetchWithTimeout(`${url}/api/student/dashboard?${q}`, {}, 15000);
         if (res.ok) {
           const json = await res.json();
-          if (json.success && Array.isArray(json.history)) {
-            await setCached('history', json.history);
+          if (json.success && Array.isArray(json.history) && json.history.length > 0) {
+            await setCached('history', json.history, rollNumber);
             return json.history;
           }
         }

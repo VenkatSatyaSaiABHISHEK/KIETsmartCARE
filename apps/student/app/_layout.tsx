@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Platform } from 'react-native';
+import { Platform, AppState, AppStateStatus, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,6 +10,51 @@ import { AlarmTakeoverModal } from '../src/components/AlarmTakeoverModal';
 import { DoseScheduleRecord, StudentProfileData } from '../src/types/student';
 import { StudentApi } from '../src/services/student-api';
 import { AuthService } from '../src/services/auth';
+
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => void }) {
+  return (
+    <View style={errorStyles.container}>
+      <Text style={errorStyles.title}>KIET Smart Care</Text>
+      <Text style={errorStyles.message}>App encountered a temporary display issue.</Text>
+      <TouchableOpacity style={errorStyles.button} onPress={retry} activeOpacity={0.8}>
+        <Text style={errorStyles.buttonText}>Reload Application</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+const errorStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginBottom: 8,
+  },
+  message: {
+    fontSize: 14,
+    color: '#64748B',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  button: {
+    backgroundColor: '#0284C7',
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 10,
+  },
+  buttonText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+});
 
 function extractDoseFromData(data: any): DoseScheduleRecord | null {
   if (!data?.doseId) return null;
@@ -86,8 +131,8 @@ export default function RootLayout() {
       const diffMs = Date.now() - scheduledMs;
       // If in future by more than 5 seconds, do not fire
       if (diffMs < -5000) return false;
-      // If older than 45 minutes, do not fire
-      if (diffMs > 45 * 60 * 1000) return false;
+      // If older than 90 minutes, do not fire
+      if (diffMs > 90 * 60 * 1000) return false;
       return true;
     };
 
@@ -291,8 +336,8 @@ export default function RootLayout() {
         if (!scheduledMs || isNaN(scheduledMs)) continue;
         const diffMs = now - scheduledMs;
 
-        // Due right now: countdown reached 0 (diffMs >= 0) and is within 45 minutes
-        if (diffMs >= 0 && diffMs <= 45 * 60 * 1000) {
+        // Due right now: countdown reached 0 (diffMs >= 0) and is within 90 minutes
+        if (diffMs >= 0 && diffMs <= 90 * 60 * 1000) {
           alarmedDoseIdsRef.current.add(dose.id);
           triggerUnifiedAlarm(dose);
           break;
@@ -300,9 +345,23 @@ export default function RootLayout() {
       }
     }, 1000);
 
+    // 7. AppState resume listener: revalidate doses immediately upon unlocking phone or reopening app
+    const handleAppState = (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        StudentApi.getDoses(true).then((fresh) => {
+          if (fresh && fresh.length > 0) {
+            setAllDoses(fresh);
+            allDosesRef.current = fresh;
+          }
+        }).catch(() => {});
+      }
+    };
+    const appStateSub = AppState.addEventListener('change', handleAppState);
+
     return () => {
       clearInterval(pollInterval);
       clearInterval(clockWatcher);
+      appStateSub.remove();
       subReceived.remove();
       subResponse.remove();
       if (unsubNotifee) unsubNotifee();

@@ -597,7 +597,7 @@ export default function OfficerOverviewPage() {
                   <MetricSkeleton width="w-10" />
                 ) : (
                   <div className="font-serif text-[clamp(28px,3vw,38px)] leading-none text-neutral-600 tabular-nums lining-nums font-semibold">
-                    {dashboard?.this_period.not_recovered ?? 0}
+                    {dashboard?.under_treatment.active ?? 0}
                   </div>
                 )}
                 <div className="text-[12px] font-medium text-neutral-500 mt-1.5">

@@ -133,14 +133,17 @@ export async function GET(req: NextRequest) {
           const scheduledMs = new Date(d.scheduled_at).getTime();
           return now.getTime() - scheduledMs > 2 * 3600 * 1000;
         }
-        return ev.response === "missed";
+        return ev.response === "missed" || ev.response === "not_taken";
       });
 
-      // Course finished check: all scheduled doses are in the past (> 24 hours elapsed)
+      // Course finished check: all scheduled doses are in the past (> 24 hours elapsed) OR visit is >= 3 days old with no further pending doses
       const lastDoseTime = sDoses.length > 0
         ? Math.max(...sDoses.map((d) => new Date(d.scheduled_at).getTime()))
         : 0;
-      const isCourseFinished = lastDoseTime > 0 && (now.getTime() - lastDoseTime > 24 * 3600 * 1000);
+      const visitAgeMs = now.getTime() - new Date(v.visit_date).getTime();
+      const isCourseFinished = lastDoseTime > 0
+        ? (now.getTime() - lastDoseTime > 24 * 3600 * 1000)
+        : (visitAgeMs > 3 * 24 * 3600 * 1000);
 
       let current_status = "Active treatment";
       let isNeedsAttention = false;

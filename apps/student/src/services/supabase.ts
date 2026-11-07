@@ -55,8 +55,8 @@ const UniversalStorageAdapter = {
   },
 };
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://kfvquhtylkhzenuvdmdz.supabase.co';
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_S6_GmfD-rUY09VRa-JZuFA_LBfp1KiT';
 
 export const supabase = createClient<any>(supabaseUrl, supabaseAnonKey, {
   auth: {

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -32,6 +32,10 @@ export default function MedicinesScreen() {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadPrescriptions(true, false);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {

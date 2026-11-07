@@ -254,74 +254,91 @@ export class ReminderEngine {
           const notifee = require('@notifee/react-native').default;
           const { AndroidImportance, AndroidCategory, AndroidVisibility, TriggerType, AlarmType } = require('@notifee/react-native');
           if (notifee) {
-            await notifee.createTriggerNotification(
-              {
-                id: uniqueNotifId,
-                title: notificationTitle,
-                body: notificationBody,
-                data: {
-                  doseId: primaryDoseId,
-                  doseIds: allDoseIds.join(','),
-                  medicine_name: medListStr,
-                  dose: group.doses[0].dose || '1 tablet',
-                  tablets: String(group.doses[0].tablets || 1),
-                  time: formatTime12h(group.triggerDate.toISOString()),
-                  scheduled_time: formatTime12h(group.triggerDate.toISOString()),
-                  scheduled_at: group.triggerDate.toISOString(),
-                  meal_slot: group.mealStr.toLowerCase(),
-                  slot: group.mealStr.toLowerCase(),
-                  meal_relation: group.relationStr.toLowerCase(),
-                  status: 'scheduled',
-                  type: 'PRIMARY_REMINDER',
-                },
-                android: {
-                  channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
-                  importance: AndroidImportance.HIGH,
-                  category: AndroidCategory.CALL, // Highest priority on Samsung/Android 14 to wake screen
-                  sound: 'chime_reminder',
-                  lightUpScreen: true,
-                  fullScreenAction: {
-                    id: 'default',
-                  },
-                  pressAction: {
-                    id: 'open_alarm',
-                  },
-                  actions: [
-                    {
-                      title: '✓ Mark Taken',
-                      pressAction: { id: 'mark_taken' },
-                    },
-                    {
-                      title: '🕒 Snooze 5m',
-                      pressAction: { id: 'snooze' },
-                    },
-                    {
-                      title: '✕ Not Taken',
-                      pressAction: { id: 'not_taken' },
-                    },
-                  ],
-                  visibility: AndroidVisibility.PUBLIC,
-                  autoCancel: false,
-                  ongoing: true,
-                },
+            const notifPayload = {
+              id: uniqueNotifId,
+              title: notificationTitle,
+              body: notificationBody,
+              data: {
+                doseId: primaryDoseId,
+                doseIds: allDoseIds.join(','),
+                medicine_name: medListStr,
+                dose: group.doses[0].dose || '1 tablet',
+                tablets: String(group.doses[0].tablets || 1),
+                time: formatTime12h(group.triggerDate.toISOString()),
+                scheduled_time: formatTime12h(group.triggerDate.toISOString()),
+                scheduled_at: group.triggerDate.toISOString(),
+                meal_slot: group.mealStr.toLowerCase(),
+                slot: group.mealStr.toLowerCase(),
+                meal_relation: group.relationStr.toLowerCase(),
+                status: 'scheduled',
+                type: 'PRIMARY_REMINDER',
               },
-              {
-                type: TriggerType.TIMESTAMP,
-                timestamp: group.triggerDate.getTime(),
-                alarmManager: {
-                  type: AlarmType.SET_ALARM_CLOCK, // True hardware system alarm clock (like Google Clock)
+              android: {
+                channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
+                importance: AndroidImportance.HIGH,
+                category: AndroidCategory.ALARM,
+                sound: 'loud_alarm',
+                loopSound: true,
+                lightUpScreen: true,
+                fullScreenAction: {
+                  id: 'default',
                 },
-              }
-            );
+                pressAction: {
+                  id: 'open_alarm',
+                },
+                actions: [
+                  {
+                    title: '✓ Mark Taken',
+                    pressAction: { id: 'mark_taken' },
+                  },
+                  {
+                    title: '🕒 Snooze 5m',
+                    pressAction: { id: 'snooze' },
+                  },
+                  {
+                    title: '✕ Not Taken',
+                    pressAction: { id: 'not_taken' },
+                  },
+                ],
+                visibility: AndroidVisibility.PUBLIC,
+                autoCancel: false,
+                ongoing: true,
+              },
+            };
+
+            try {
+              await notifee.createTriggerNotification(
+                notifPayload,
+                {
+                  type: TriggerType.TIMESTAMP,
+                  timestamp: group.triggerDate.getTime(),
+                  alarmManager: {
+                    type: AlarmType.SET_ALARM_CLOCK,
+                    allowWhileIdle: true,
+                  },
+                }
+              );
+            } catch (exactErr) {
+              await notifee.createTriggerNotification(
+                notifPayload,
+                {
+                  type: TriggerType.TIMESTAMP,
+                  timestamp: group.triggerDate.getTime(),
+                  alarmManager: {
+                    type: AlarmType.SET_AND_ALLOW_WHILE_IDLE,
+                    allowWhileIdle: true,
+                  },
+                }
+              );
+            }
             scheduledCount += group.doses.length;
-            continue; // Dedicated Notifee trigger arms Android; skip Expo duplication
           }
         } catch (notifErr) {
           console.warn('[REMINDER ENGINE] Full-screen intent scheduling note:', notifErr);
         }
       }
 
-      // 2. Non-Android / iOS Fallback Trigger
+      // 2. Dual-redundant Expo Scheduled Notification (ensures guaranteed firing on all devices)
       try {
         await Notifications.scheduleNotificationAsync({
           identifier: uniqueNotifId,
@@ -457,8 +474,10 @@ export class ReminderEngine {
                 channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
                 importance: AndroidImportance.HIGH,
                 category: AndroidCategory.ALARM,
-                sound: 'chime_reminder',
+                sound: 'loud_alarm',
+                loopSound: true,
                 lightUpScreen: true,
+                asForegroundService: true,
                 ongoing: true,
                 pressAction: { id: 'open_alarm' },
                 actions: [

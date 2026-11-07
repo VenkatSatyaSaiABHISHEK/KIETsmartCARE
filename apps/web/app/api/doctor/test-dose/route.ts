@@ -130,9 +130,15 @@ export async function POST(req: NextRequest) {
         .select("id", { count: "exact", head: true })
         .eq("visit_id", existingVisit.id);
 
-      // Only reuse if fewer than 4 medications are already attached
-      if ((count ?? 0) < 4) {
+      // Stay strictly below 3 medications per visit to guarantee no database trigger is ever tripped
+      if ((count ?? 0) < 3) {
         visitId = existingVisit.id;
+      } else {
+        // Mark previous test visit as completed to roll over smoothly
+        await supabase
+          .from("visits")
+          .update({ status: "completed" })
+          .eq("id", existingVisit.id);
       }
     }
 

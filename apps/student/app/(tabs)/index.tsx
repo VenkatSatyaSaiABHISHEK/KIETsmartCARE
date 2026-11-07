@@ -45,7 +45,20 @@ export default function StudentHomeScreen() {
   // Ticking 1-second live clock for precision watch synchronization
   useEffect(() => {
     const clockTimer = setInterval(() => {
-      setCurrentClockTime(new Date());
+      const nowDate = new Date();
+      setCurrentClockTime(nowDate);
+
+      // Check if next scheduled dose hit 00:00:00 (due now)
+      const curDoses = dosesRef.current;
+      for (const d of curDoses) {
+        if ((d.status === 'scheduled' || d.status === 'unconfirmed') && !alarmedDoseIdsRef.current.has(d.id)) {
+          if (isDoseDueNow(d)) {
+            alarmedDoseIdsRef.current.add(d.id);
+            startContinuousAlarm().catch(() => {});
+            break;
+          }
+        }
+      }
     }, 1000);
     return () => clearInterval(clockTimer);
   }, []);
@@ -87,13 +100,15 @@ export default function StudentHomeScreen() {
   const loadStudentData = async (forceFresh = false) => {
     try {
       const [prof, dList, rec] = await Promise.all([
-        StudentApi.getProfile(forceFresh),
-        StudentApi.getDoses(forceFresh),
-        StudentApi.getRecoveryInquiry(),
+        StudentApi.getProfile(forceFresh).catch(() => null),
+        StudentApi.getDoses(forceFresh).catch(() => []),
+        StudentApi.getRecoveryInquiry().catch(() => null),
       ]);
-      setProfile(prof);
-      setDoses(dList);
-      dosesRef.current = dList;
+      if (prof) setProfile(prof);
+      if (dList) {
+        setDoses(dList);
+        dosesRef.current = dList;
+      }
       setRecoveryInquiry(rec);
 
       // Auto-schedule local notifications with Android system triggers immediately

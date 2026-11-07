@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, Text } from 'react-native';
+import { StyleSheet, View, Text, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AuthService } from '../src/services/auth';
 import { ReminderEngine } from '../src/services/reminder-engine';
@@ -10,9 +10,32 @@ export default function EntryRouterScreen() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let resolved = false;
+
+    // Safety timeout: Never stay on splash longer than 2.5 seconds
+    const safetyTimer = setTimeout(async () => {
+      if (!resolved) {
+        resolved = true;
+        try {
+          const s = await AuthService.getCurrentSession();
+          if (s?.roll_number) {
+            router.replace('/(tabs)');
+          } else {
+            router.replace('/login');
+          }
+        } catch {
+          router.replace('/login');
+        }
+      }
+    }, 2500);
+
     async function determineRoute() {
       try {
         const session = await AuthService.getCurrentSession();
+        if (resolved) return;
+        resolved = true;
+        clearTimeout(safetyTimer);
+
         if (!session) {
           router.replace('/login');
           return;
@@ -47,19 +70,25 @@ export default function EntryRouterScreen() {
         }).catch(() => {});
       } catch (e) {
         console.warn('Routing determination error:', e);
-        router.replace('/login');
+        if (!resolved) {
+          resolved = true;
+          clearTimeout(safetyTimer);
+          router.replace('/login');
+        }
       } finally {
         setLoading(false);
       }
     }
 
     determineRoute();
+    return () => clearTimeout(safetyTimer);
   }, [router]);
 
   return (
     <View style={styles.splashContainer}>
       <Text style={styles.brandTitle}>KIET SMART CARE</Text>
       <Text style={styles.subtext}>Campus Healthcare Network</Text>
+      <ActivityIndicator size="small" color="#0284C7" style={{ marginTop: 24 }} />
     </View>
   );
 }
