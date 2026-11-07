@@ -2,9 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StudentSession } from '../types/student';
 import { supabase, getSecureSession, setSecureSession, clearSecureSession, registerDevicePushToken } from './supabase';
 import { ReminderEngine } from './reminder-engine';
-import { StudentApi } from './student-api';
-
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+import { StudentApi, getApiBaseUrl } from './student-api';
 
 export class AuthService {
   /**
@@ -41,40 +39,50 @@ export class AuthService {
       await StudentApi.clearAllCache();
 
       // 1. Try secure Backend API proxy
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/student/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ roll_number: cleanRoll, password }),
-        });
+      const baseUrl = getApiBaseUrl();
+      const fallbackUrl = baseUrl.includes('localhost') ? 'https://kiet-smart-care.vercel.app' : 'http://localhost:3000';
 
-        const data = await res.json().catch(() => ({}));
+      for (const url of [baseUrl, fallbackUrl]) {
+        try {
+          const res = await fetch(`${url}/api/student/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ roll_number: cleanRoll, password }),
+          });
 
-        if (res.ok && data.success && data.session) {
-          const session: StudentSession = data.session;
-          const isSetupVerified = await AsyncStorage.getItem(`KIET_SETUP_VERIFIED_${cleanRoll}`);
-          session.has_completed_setup = isSetupVerified === 'true';
+          const data = await res.json().catch(() => ({}));
 
-          await setSecureSession(JSON.stringify(session));
+          if (res.ok && data.success && data.session) {
+            const session: StudentSession = data.session;
+            const isSetupVerified = await AsyncStorage.getItem(`KIET_SETUP_VERIFIED_${cleanRoll}`);
+            session.has_completed_setup = isSetupVerified === 'true';
 
-          // Register push token if available
-          try {
-            const pushToken = await ReminderEngine.getPushToken();
-            if (pushToken && session.user_id) {
-              await registerDevicePushToken(session.user_id, pushToken);
+            await setSecureSession(JSON.stringify(session));
+
+            // Register push token if available
+            try {
+              const pushToken = await ReminderEngine.getPushToken();
+              if (pushToken && session.user_id) {
+                await registerDevicePushToken(session.user_id, pushToken);
+              }
+            } catch (e) {
+              console.warn('Push token registration skipped:', e);
             }
-          } catch (e) {
-            console.warn('Push token registration skipped:', e);
+
+            // Send immediate welcome notification to confirm notifications work
+            try {
+              ReminderEngine.sendWelcomeNotification(session.full_name || session.roll_number).catch(() => {});
+            } catch {}
+
+            return { success: true, session };
           }
 
-          return { success: true, session };
+          if (data.error) {
+            return { success: false, error: data.error };
+          }
+        } catch (apiErr) {
+          console.warn(`Backend API login request failed on ${url}:`, apiErr);
         }
-
-        if (data.error) {
-          return { success: false, error: data.error };
-        }
-      } catch (apiErr) {
-        console.warn('Backend API login request failed, falling back to direct Supabase:', apiErr);
       }
 
       // 2. Direct Supabase Fallback (for offline or standalone client)

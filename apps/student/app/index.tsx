@@ -33,16 +33,18 @@ export default function EntryRouterScreen() {
           return;
         }
 
-        // Resync local notification schedules on app launch
-        const [profile, doses] = await Promise.all([
+        // Navigate immediately to tabs so user never sees a blank screen on refresh
+        router.replace('/(tabs)');
+
+        // Background synchronization
+        Promise.all([
           StudentApi.getProfile(),
           StudentApi.getDoses(),
-        ]);
-        if (profile) {
-          ReminderEngine.syncAndScheduleAll(doses, profile.meal_times).catch(() => {});
-        }
-
-        router.replace('/(tabs)');
+        ]).then(([profile, doses]) => {
+          if (profile) {
+            ReminderEngine.syncAndScheduleAll(doses, profile.meal_times).catch(() => {});
+          }
+        }).catch(() => {});
       } catch (e) {
         console.warn('Routing determination error:', e);
         router.replace('/login');

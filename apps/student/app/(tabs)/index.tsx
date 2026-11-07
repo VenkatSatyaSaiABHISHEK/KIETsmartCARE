@@ -35,7 +35,6 @@ export default function StudentHomeScreen() {
   const [recoveryInquiry, setRecoveryInquiry] = useState<RecoveryInquiry | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeAlarmDose, setActiveAlarmDose] = useState<DoseScheduleRecord | null>(null);
   const [soundTested, setSoundTested] = useState(false);
   const [currentClockTime, setCurrentClockTime] = useState(new Date());
 
@@ -108,17 +107,7 @@ export default function StudentHomeScreen() {
     }
   };
 
-  // Check upcoming doses against current time and trigger continuous alarm
-  const checkDueAlarms = (doseList: DoseScheduleRecord[]) => {
-    for (const dose of doseList) {
-      if (isDoseDueNow(dose) && !alarmedDoseIdsRef.current.has(dose.id)) {
-        alarmedDoseIdsRef.current.add(dose.id);
-        setActiveAlarmDose(dose);
-        startContinuousAlarm();
-        break;
-      }
-    }
-  };
+
 
   useEffect(() => {
     loadStudentData();
@@ -151,7 +140,6 @@ export default function StudentHomeScreen() {
     setIsRefreshing(true);
     try {
       const res = await loadStudentData(true);
-      if (res?.dList) checkDueAlarms(res.dList);
       if (res?.prof && res?.dList) {
         await ReminderEngine.syncAndScheduleAll(res.dList, res.prof.meal_times, res.prof);
       }
@@ -174,7 +162,6 @@ export default function StudentHomeScreen() {
     status: 'taken' | 'taken_late' | 'not_taken'
   ) => {
     stopAlarm();
-    setActiveAlarmDose(null);
 
     // Identify target dose and all sibling doses due at the exact same meal/time slot
     const targetDose = doses.find((d) => d.id === doseId);
@@ -213,7 +200,6 @@ export default function StudentHomeScreen() {
 
   const handleSnooze = (doseId: string) => {
     stopAlarm();
-    setActiveAlarmDose(null);
 
     // Remove from alarmed IDs so it re-triggers in 5 minutes
     setTimeout(() => {
@@ -223,7 +209,6 @@ export default function StudentHomeScreen() {
 
   const handleDismiss = () => {
     stopAlarm();
-    setActiveAlarmDose(null);
   };
 
   const handleAnswerRecovery = async (response: 'better' | 'same' | 'worse') => {

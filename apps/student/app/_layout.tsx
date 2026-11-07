@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Platform } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -9,6 +9,7 @@ import { startContinuousAlarm, stopAlarm } from '../src/services/sound-player';
 import { AlarmTakeoverModal } from '../src/components/AlarmTakeoverModal';
 import { DoseScheduleRecord, StudentProfileData } from '../src/types/student';
 import { StudentApi } from '../src/services/student-api';
+import { AuthService } from '../src/services/auth';
 
 function extractDoseFromData(data: any): DoseScheduleRecord | null {
   if (!data?.doseId) return null;
@@ -35,6 +36,18 @@ export default function RootLayout() {
   const [allDoses, setAllDoses] = useState<DoseScheduleRecord[]>([]);
   const [profile, setProfile] = useState<StudentProfileData | null>(null);
 
+  const allDosesRef = useRef<DoseScheduleRecord[]>([]);
+  const rootAlarmDoseRef = useRef<DoseScheduleRecord | null>(null);
+  const alarmedDoseIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    allDosesRef.current = allDoses;
+  }, [allDoses]);
+
+  useEffect(() => {
+    rootAlarmDoseRef.current = rootAlarmDose;
+  }, [rootAlarmDose]);
+
   useEffect(() => {
     // 0. Load student profile & doses for personalized alarm greetings
     StudentApi.getProfile()
@@ -45,7 +58,19 @@ export default function RootLayout() {
 
     StudentApi.getDoses()
       .then((d) => {
-        if (d) setAllDoses(d);
+        if (d && d.length > 0) {
+          setAllDoses(d);
+          allDosesRef.current = d;
+        }
+      })
+      .catch(() => {});
+
+    // Send immediate welcome notification to confirm notifications work on app start
+    AuthService.getCurrentSession()
+      .then((session) => {
+        if (session?.user_id) {
+          ReminderEngine.sendWelcomeNotification(session.full_name || session.roll_number).catch(() => {});
+        }
       })
       .catch(() => {});
 
@@ -224,7 +249,60 @@ export default function RootLayout() {
       }
     });
 
+    // 5. High-speed 2.5-second background sync: picks up newly scheduled test alarms immediately
+    const pollInterval = setInterval(async () => {
+      try {
+        const fresh = await StudentApi.getDoses();
+        if (fresh && fresh.length > 0) {
+          setAllDoses(fresh);
+          allDosesRef.current = fresh;
+        }
+      } catch {}
+    }, 2500);
+
+    // 6. Global 1-second Precise Alarm Watcher:
+    // Compares current clock against all scheduled doses
+    // THE INSTANT the countdown timer hits 00:00:00 (diffMs >= 0),
+    // it automatically launches the Full-Screen Takeover Modal & sounds the alarm loop!
+    const clockWatcher = setInterval(() => {
+      if (rootAlarmDoseRef.current) return;
+
+      const currentDoses = allDosesRef.current;
+      if (!currentDoses || currentDoses.length === 0) return;
+
+      const now = Date.now();
+      for (const dose of currentDoses) {
+        if (dose.status !== 'scheduled' && dose.status !== 'unconfirmed') continue;
+        if (alarmedDoseIdsRef.current.has(dose.id)) continue;
+
+        let scheduledMs = 0;
+        if (dose.scheduled_at) {
+          scheduledMs = new Date(dose.scheduled_at).getTime();
+        } else if (dose.time || dose.scheduled_time) {
+          const raw = (dose.time || dose.scheduled_time || '').replace(/[^0-9:]/g, '');
+          const parts = raw.split(':').map(Number);
+          if (parts.length >= 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+            const d = new Date();
+            d.setHours(parts[0], parts[1], 0, 0);
+            scheduledMs = d.getTime();
+          }
+        }
+
+        if (!scheduledMs || isNaN(scheduledMs)) continue;
+        const diffMs = now - scheduledMs;
+
+        // Due right now: countdown reached 0 (diffMs >= 0) and is within 45 minutes
+        if (diffMs >= 0 && diffMs <= 45 * 60 * 1000) {
+          alarmedDoseIdsRef.current.add(dose.id);
+          triggerUnifiedAlarm(dose);
+          break;
+        }
+      }
+    }, 1000);
+
     return () => {
+      clearInterval(pollInterval);
+      clearInterval(clockWatcher);
       subReceived.remove();
       subResponse.remove();
       if (unsubNotifee) unsubNotifee();

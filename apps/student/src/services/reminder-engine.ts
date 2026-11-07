@@ -145,6 +145,28 @@ export class ReminderEngine {
   }
 
   /**
+   * Send an immediate Welcome Notification to verify notification delivery on app start / login
+   */
+  static async sendWelcomeNotification(studentName?: string): Promise<void> {
+    try {
+      await this.init();
+      const displayName = studentName || 'Student';
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: '🔔 KIET Smart Care Active',
+          body: `Welcome ${displayName}! Your medicine reminder alarms are armed and synchronized.`,
+          sound: 'loud_alarm',
+          priority: Notifications.AndroidNotificationPriority.MAX,
+          data: { type: 'WELCOME_NOTIFICATION' },
+        },
+        trigger: null, // deliver immediately
+      });
+    } catch (e) {
+      console.warn('Welcome notification error:', e);
+    }
+  }
+
+  /**
    * Sync schedule and rebuild ALL local scheduled notifications with full-screen wakeup triggers.
    */
   static async syncAndScheduleAll(
