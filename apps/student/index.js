@@ -8,3 +8,4 @@ registerBackgroundServices();
 
 // Boot Expo Router
 import 'expo-router/entry';
+

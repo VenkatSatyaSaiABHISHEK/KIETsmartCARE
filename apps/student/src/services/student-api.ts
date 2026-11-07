@@ -395,14 +395,9 @@ export class StudentApi {
       setCached('doses', memoryCache.doses);
     }
 
-    // 1. Direct Supabase update for immediate cross-device sync
-    try {
-      await supabase
-        .from('dose_schedule')
-        .update({ status: adherenceResponse })
-        .eq('id', doseId);
-
-      if (studentId) {
+    // 1. Direct Supabase dose_events insert for immediate cross-device sync
+    if (studentId) {
+      try {
         await supabase
           .from('dose_events')
           .insert({
@@ -411,25 +406,9 @@ export class StudentApi {
             response: adherenceResponse,
             responded_at: new Date().toISOString(),
           });
-
-        // Check if all scheduled doses for this student have been completed
-        const { data: pendingDoses } = await supabase
-          .from('dose_schedule')
-          .select('id')
-          .eq('student_id', studentId)
-          .eq('status', 'scheduled');
-
-        if (!pendingDoses || pendingDoses.length === 0) {
-          // All doses completed -> mark active visit as completed
-          await supabase
-            .from('visits')
-            .update({ status: 'completed' })
-            .eq('student_id', studentId)
-            .eq('status', 'active');
-        }
+      } catch (dbErr) {
+        console.warn('Direct Supabase submitDoseAnswer error:', dbErr);
       }
-    } catch (dbErr) {
-      console.warn('Direct Supabase submitDoseAnswer error:', dbErr);
     }
 
     // 2. Call Backend API

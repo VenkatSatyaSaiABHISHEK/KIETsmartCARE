@@ -82,24 +82,18 @@ export async function POST(req: NextRequest) {
         eventResult = data;
       }
 
-      // CRITICAL: Synchronize dose_schedule table directly so ALL web, mobile, and doctor views reflect taken status immediately
-      await supabase
-        .from("dose_schedule")
-        .update({
-          status: adherenceResponse,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", dose_id);
-
-      // Check if all scheduled doses for this student are now completed
+      // Check if all scheduled doses for this student are now confirmed/completed
       if (resolvedStudentId) {
-        const { data: pendingDoses } = await supabase
+        const { data: allStudentDoses } = await supabase
           .from("dose_schedule")
-          .select("id")
-          .eq("student_id", resolvedStudentId)
-          .eq("status", "scheduled");
+          .select("id, dose_events(id, response)")
+          .eq("student_id", resolvedStudentId);
 
-        if (!pendingDoses || pendingDoses.length === 0) {
+        const unconfirmed = (allStudentDoses || []).filter(
+          (d: any) => !d.dose_events || d.dose_events.length === 0
+        );
+
+        if (allStudentDoses && allStudentDoses.length > 0 && unconfirmed.length === 0) {
           // All doses completed -> mark active visit as completed ("done")
           await supabase
             .from("visits")

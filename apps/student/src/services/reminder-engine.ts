@@ -20,9 +20,9 @@ if (Platform.OS !== 'web') {
   });
 }
 
-// Android channel configuration - bumped to v9 to force Android OS to create fresh ALARM-stream channel
-export const ANDROID_CHANNEL_ID = 'kiet_medicine_alarm_v9';
-export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_alarm_full_screen';
+// Android channel configuration - bumped to v10 to force Android OS to create fresh loud alarm channel
+export const ANDROID_CHANNEL_ID = 'kiet_medicine_alarm_loud_v10';
+export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_alarm_loud_v10';
 export const DOSE_NOTIFICATION_CATEGORY = 'DOSE_REMINDER_ACTIONS';
 
 export class ReminderEngine {
@@ -49,6 +49,8 @@ export class ReminderEngine {
           'kiet_alarm_channel_v4',
           'kiet_alarm_channel_v5',
           'kiet_medicine_alarm_v8',
+          'kiet_medicine_alarm_v9',
+          'kiet_alarm_full_screen',
         ];
         for (const oldCh of oldChannels) {
           try {
@@ -59,11 +61,11 @@ export class ReminderEngine {
         // Configure high-priority alarm channel bypassing silent/vibrate when user needs medicine
         await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
           name: 'KIET Medicine Alarms',
-          description: 'High-importance campus healthcare dose reminders that ring with sound and vibration',
+          description: 'High-importance loud medical dose alarm that rings with amplified sound and vibration',
           importance: Notifications.AndroidImportance.MAX,
-          vibrationPattern: [0, 600, 300, 600, 300, 1000],
+          vibrationPattern: [0, 800, 400, 800, 400, 1200],
           lightColor: '#0284C7',
-          sound: 'chime_reminder',
+          sound: 'loud_alarm',
           audioAttributes: {
             usage: Notifications.AndroidAudioUsage.ALARM,
             contentType: Notifications.AndroidAudioContentType.SONIFICATION,
@@ -83,13 +85,14 @@ export class ReminderEngine {
           const notifee = require('@notifee/react-native').default;
           const { AndroidImportance } = require('@notifee/react-native');
           if (notifee) {
+            await notifee.deleteChannel('kiet_alarm_full_screen').catch(() => {});
             await notifee.createChannel({
               id: NOTIFEE_FULLSCREEN_CHANNEL_ID,
-              name: 'KIET Medicine Alarms (Full Screen Wakeup)',
+              name: 'KIET Medicine Alarms (Loud Alarm Wakeup)',
               importance: AndroidImportance.HIGH,
-              sound: 'chime_reminder',
+              sound: 'loud_alarm',
               vibration: true,
-              vibrationPattern: [0, 600, 300, 600, 300, 1000],
+              vibrationPattern: [0, 800, 400, 800, 400, 1200],
               bypassDnd: true,
             });
           }

@@ -92,3 +92,4 @@ export function registerBackgroundServices() {
     console.warn('[NOTIFEE INIT NOTE]', err);
   }
 }
+

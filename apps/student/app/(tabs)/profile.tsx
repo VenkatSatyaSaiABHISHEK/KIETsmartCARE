@@ -89,6 +89,13 @@ export default function ProfileScreen() {
   const handleSelectSoundTheme = async (theme: SoundTheme) => {
     setActiveTheme(theme);
     await setSelectedSoundTheme(theme);
+    await ReminderEngine.init();
+    try {
+      const doses = await StudentApi.getDoses();
+      if (doses && doses.length > 0) {
+        await ReminderEngine.syncAndScheduleAll(doses, { breakfast, lunch, dinner }, profile);
+      }
+    } catch {}
   };
 
   const handleTogglePreview = async (theme: SoundTheme) => {
