@@ -226,7 +226,7 @@ export class AuthService {
       const AsyncStorage = require('@react-native-async-storage/async-storage').default;
       const keys = ['profile', 'doses', 'prescriptions', 'history', 'recoveryInquiry'];
       await AsyncStorage.multiRemove(keys.map((k: string) => `KIET_CACHE_${k}`));
-    } catch {}
+    } catch { }
     await clearSecureSession();
   }
 }

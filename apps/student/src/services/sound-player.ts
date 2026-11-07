@@ -156,9 +156,15 @@ export async function previewSound(theme: SoundTheme): Promise<void> {
   // Web preview
   try {
     if (typeof window !== 'undefined' && (window as any).Audio) {
-      const a = new (window as any).Audio(option.webUrl);
-      a.volume = 1.0;
-      a.play().catch(() => playAlarmChime());
+      if (currentHtmlAudio) {
+        currentHtmlAudio.pause();
+        currentHtmlAudio.currentTime = 0;
+      }
+      const audio = new (window as any).Audio(option.webUrl);
+      currentHtmlAudio = audio;
+      audio.volume = 1.0;
+      await audio.play();
+      return;
     }
   } catch {
     playAlarmChime();
@@ -219,6 +225,8 @@ export async function playAlarmChime(): Promise<void> {
     if (typeof window !== 'undefined') {
       if (!currentHtmlAudio && (window as any).Audio) {
         currentHtmlAudio = new (window as any).Audio(option.webUrl);
+      } else if (currentHtmlAudio && !currentHtmlAudio.src.endsWith(option.webUrl)) {
+        currentHtmlAudio.src = option.webUrl;
       }
       if (currentHtmlAudio) {
         currentHtmlAudio.currentTime = 0;

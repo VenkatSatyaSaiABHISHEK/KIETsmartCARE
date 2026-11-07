@@ -71,17 +71,29 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 3. Compute target alarm timestamp (Precise alignment with 00 seconds)
+    // 3. Compute target alarm timestamp strictly in Asia/Kolkata timezone (+05:30)
     const now = new Date();
     let targetDate: Date;
 
     if (customTime && customTime.includes(":")) {
-      const [h, m] = customTime.split(":").map(Number);
-      targetDate = new Date();
-      targetDate.setHours(h, m, 0, 0); // 00 seconds, 00 milliseconds
-      // If time selected was already in the past, schedule for tomorrow at that time
-      if (targetDate.getTime() <= now.getTime()) {
-        targetDate.setDate(targetDate.getDate() + 1);
+      const [rawH, rawM] = customTime.split(":").map(Number);
+      const h = isNaN(rawH) ? 0 : rawH;
+      const m = isNaN(rawM) ? 0 : rawM;
+
+      // Extract current YYYY-MM-DD in Asia/Kolkata
+      const kolkataDateStr = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(now); // "YYYY-MM-DD"
+
+      const isoKolkata = `${kolkataDateStr}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+05:30`;
+      targetDate = new Date(isoKolkata);
+
+      // If that time today in IST is already past by more than 1 minute, schedule for tomorrow in IST
+      if (targetDate.getTime() <= now.getTime() - 60000) {
+        targetDate = new Date(targetDate.getTime() + 24 * 60 * 60 * 1000);
       }
     } else {
       const offsetMinutes = Math.max(1, Number(minutesOffset) || 2);
@@ -90,9 +102,15 @@ export async function POST(req: NextRequest) {
     }
 
     const scheduledIso = targetDate.toISOString();
-    const currentHour = targetDate.getHours();
+
+    const kolkataHourStr = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      hourCycle: "h23",
+    }).format(targetDate);
+    const kolkataHour = parseInt(kolkataHourStr, 10);
     const slot =
-      currentHour < 12 ? "morning" : currentHour < 17 ? "afternoon" : currentHour < 21 ? "evening" : "night";
+      kolkataHour < 12 ? "morning" : kolkataHour < 17 ? "afternoon" : kolkataHour < 21 ? "evening" : "night";
 
     // 4. Create or reuse an active test visit (ensure < 4 medications to respect database limit)
     const { data: existingVisit } = await supabase
