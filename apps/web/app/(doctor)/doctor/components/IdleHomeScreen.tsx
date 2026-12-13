@@ -60,6 +60,8 @@ export function IdleHomeScreen({
 
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const onClearErrorRef = useRef(onClearError);
+  onClearErrorRef.current = onClearError;
 
   // 1. Auto-focus search field on mount
   useEffect(() => {
@@ -91,33 +93,40 @@ export function IdleHomeScreen({
     loadTodayData();
   }, []);
 
-  // 3. Debounced Live Search (120ms) with instant feedback
+  // 3. Debounced Live Search (120ms) with instant feedback & cancellation
   useEffect(() => {
-    if (!query.trim()) {
+    const trimmed = query.trim();
+    if (!trimmed) {
       setSearchResults([]);
       setHasSearched(false);
       setIsSearching(false);
       return;
     }
 
-    if (onClearError) onClearError();
+    onClearErrorRef.current?.();
     setIsSearching(true);
+    let cancelled = false;
 
     const timer = setTimeout(async () => {
       try {
-        const results = await DoctorService.searchStudents(query.trim());
-        setSearchResults(results);
-        setHasSearched(true);
-        setSelectedIndex(-1);
+        const results = await DoctorService.searchStudents(trimmed);
+        if (!cancelled) {
+          setSearchResults(results);
+          setHasSearched(true);
+          setSelectedIndex(-1);
+        }
       } catch {
-        setSearchResults([]);
+        if (!cancelled) setSearchResults([]);
       } finally {
-        setIsSearching(false);
+        if (!cancelled) setIsSearching(false);
       }
     }, 120);
 
-    return () => clearTimeout(timer);
-  }, [query, onClearError]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
 
   // Click outside to dismiss dropdown
   useEffect(() => {

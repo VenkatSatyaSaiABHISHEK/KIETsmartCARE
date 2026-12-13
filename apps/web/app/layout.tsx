@@ -29,7 +29,7 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
-  title: "KIET Smart Care",
+  title: "KIET Health Care",
   description: "Campus healthcare monitoring system for KIET Group of Institutions, Ghaziabad",
 };
 

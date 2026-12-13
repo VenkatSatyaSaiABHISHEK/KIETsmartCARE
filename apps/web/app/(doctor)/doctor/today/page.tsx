@@ -15,25 +15,51 @@ export default function DoctorTodayPage() {
     alerts: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
+    let hasCache = false;
+    try {
+      const cached = sessionStorage.getItem("doctor_today_cache");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed?.summary) setSummary(parsed.summary);
+        if (Array.isArray(parsed?.todayPatients)) {
+          setPatients(parsed.todayPatients);
+          setIsLoading(false);
+          hasCache = true;
+        }
+      }
+    } catch {}
+
     async function loadData() {
-      setIsLoading(true);
+      if (!hasCache) setIsLoading(true);
+      setLoadError(null);
       try {
         const res = await fetch("/api/doctor/today", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
           if (data.summary) setSummary(data.summary);
           if (data.todayPatients) setPatients(data.todayPatients);
+          try {
+            sessionStorage.setItem(
+              "doctor_today_cache",
+              JSON.stringify({ summary: data.summary, todayPatients: data.todayPatients })
+            );
+          } catch {}
+        } else {
+          setLoadError("Unable to refresh today's patients. Please retry.");
         }
       } catch (err) {
         console.warn("Failed to load today data:", err);
+        setLoadError("Network error while loading today's patients.");
       } finally {
         setIsLoading(false);
       }
     }
     loadData();
-  }, []);
+  }, [reloadTick]);
 
   return (
     <div className="w-full flex-1 flex flex-col py-6 select-none">
@@ -58,6 +84,20 @@ export default function DoctorTodayPage() {
           + New consultation
         </Link>
       </div>
+
+      {/* Error / Retry Banner */}
+      {loadError && (
+        <div className="mt-4 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[#B91C1C] text-[13px] flex items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="px-3 py-1 rounded-lg bg-[#B91C1C] text-white text-[12px] font-medium hover:bg-rose-800 cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Elevated Table Container */}
       <div className="flex-1 mt-6 overflow-hidden rounded-2xl bg-white border border-black/[0.06] shadow-[0_2px_12px_rgba(15,27,51,0.03)]">

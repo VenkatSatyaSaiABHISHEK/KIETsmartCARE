@@ -54,15 +54,10 @@ export function AdminHeader() {
         {/* Brand & Compact Icon */}
         <div className="flex items-center space-x-3">
           <Link href="/admin" className="flex items-center space-x-2.5">
-            <img
-              src="/logo.png"
-              alt="KIET Care Logo"
-              className="h-8 w-8 rounded-lg object-contain shadow-sm border border-black/5"
-            />
             <div>
               <div className="flex items-center space-x-2">
                 <span className="hidden sm:inline text-sm font-bold tracking-tight text-black">
-                  KIET SMART CARE
+                  KIET HEALTH CARE
                 </span>
                 <span className="hidden sm:inline text-xs text-neutral-400">/</span>
                 <span className="text-xs font-semibold uppercase tracking-wider text-neutral-600">

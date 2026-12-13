@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
         .from("visit_medications")
         .insert({
           visit_id: visit.id,
-          medicine_id: null,
+          medicine_id: group.medicine_id || null,
           label,
           dose: `${tabletsPerDose} tablet${tabletsPerDose > 1 ? "s" : ""}`,
           tablets_per_dose: tabletsPerDose,

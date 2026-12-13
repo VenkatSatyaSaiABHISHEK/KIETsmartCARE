@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { UserPlus, ChevronRight } from "lucide-react";
 import { RoleSelector } from "@/components/auth/RoleSelector";
 import { PinInput } from "@/components/auth/PinInput";
+import { QuickAddStudentsModal } from "@/components/auth/QuickAddStudentsModal";
 import { UserRole } from "@/lib/auth/pin-service";
 
 export default function PinLoginPage() {
@@ -13,7 +15,28 @@ export default function PinLoginPage() {
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [remainingAttempts, setRemainingAttempts] = useState<number | null>(null);
-  const [isCatPeeking, setIsCatPeeking] = useState(false);
+  const [isDoctorPeeking, setIsDoctorPeeking] = useState(false);
+  const [isAddStudentsOpen, setIsAddStudentsOpen] = useState(false);
+  const [studentStats, setStudentStats] = useState<{
+    total: number;
+    hostlers: number;
+    dayScholars: number;
+  }>({ total: 0, hostlers: 0, dayScholars: 0 });
+
+  useEffect(() => {
+    fetch("/api/students/quick-add", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.total === "number") {
+          setStudentStats({
+            total: data.total,
+            hostlers: data.hostlers || 0,
+            dayScholars: data.dayScholars || 0,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSelectRole = (role: UserRole) => {
     setSelectedRole(role);
@@ -68,30 +91,48 @@ export default function PinLoginPage() {
 
   return (
     <div className="relative min-h-screen w-full flex flex-col justify-center items-center bg-[#FAF9F5] px-6 py-12 overflow-x-hidden selection:bg-[#E8E6DF]">
-      {/* Campus Cat peeking animation from the top border */}
+      {/* Top-Left: KIET Group of Institutions Logo */}
+      <div className="fixed top-4 left-5 z-30 select-none pointer-events-none">
+        <img
+          src="/kiet-logo-clean.png"
+          alt="KIET Group of Institutions"
+          className="h-11 sm:h-14 w-auto object-contain"
+        />
+      </div>
+
+      {/* Top-Right: KIET Smart City Lab Logo */}
+      <div className="fixed top-3.5 right-5 z-30 select-none pointer-events-none">
+        <img
+          src="/smart-city-logo.png"
+          alt="KIET Smart City Lab"
+          className="h-14 sm:h-16 w-auto object-contain"
+        />
+      </div>
+
+      {/* Doctor peeking animation from the top border */}
       <div
-        className="fixed top-0 left-1/2 -translate-x-1/2 z-40 cursor-pointer select-none group"
-        onClick={() => setIsCatPeeking((prev) => !prev)}
-        title="Campus Cat"
+        className="fixed top-0 left-1/2 -translate-x-[calc(50%+18px)] z-40 cursor-pointer select-none group"
+        onClick={() => setIsDoctorPeeking((prev) => !prev)}
+        title="Campus Doctor"
       >
         <div
-          className="w-[190px] h-[130px] overflow-hidden flex items-center justify-center transition-all duration-500 ease-out group-hover:translate-y-3"
+          className="w-[560px] h-[560px] overflow-hidden flex items-center justify-center transition-all duration-500 ease-out group-hover:translate-y-4"
           style={{
-            transform: `rotate(180deg) ${isCatPeeking ? "translateY(-14px)" : "translateY(0px)"}`,
-            marginTop: "-22px",
+            transform: `rotate(180deg) ${isDoctorPeeking ? "translateY(-18px)" : "translateY(0px)"}`,
+            marginTop: "-310px",
             filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.06))",
           }}
         >
           <iframe
-            src="https://lottie.host/embed/9e506062-5f1a-4fe1-a03a-df1822b1b1b9/taZABzSbck.lottie"
+            src="https://lottie.host/embed/e04eb132-ffdf-4d3a-af62-9c3fa0d475a8/aJztvBSfdA.json"
             className="w-full h-full border-0 pointer-events-none"
             style={{ background: "transparent" }}
-            title="Campus Cat Animation"
+            title="Campus Doctor Animation"
           />
         </div>
       </div>
 
-      {/* Centered Single Column (max-w 460px) in Claude Minimalist Aesthetic */}
+      {/* Centered Single Column (max-w 460px) */}
       <div className="w-full max-w-[460px] flex flex-col items-center">
         <AnimatePresence mode="wait">
           {!selectedRole ? (
@@ -103,83 +144,33 @@ export default function PinLoginPage() {
               transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
               className="w-full flex flex-col items-center"
             >
-              {/* Claude Style Warm Header with Editorial Calligraphy Animation */}
-              <div className="text-center mb-9">
-                <motion.h1
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                  className="text-[38px] sm:text-[46px] font-normal leading-tight text-[#1F1E1D] font-serif tracking-[-0.025em]"
-                >
-                  <motion.span
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    Who are{" "}
-                  </motion.span>
-                  <motion.span
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    className="relative inline-block font-normal"
-                  >
-                    <span className="italic font-serif">you?</span>
-                    <svg
-                      viewBox="0 0 92 18"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                      className="absolute -bottom-1 left-0 w-full h-[14px] pointer-events-none overflow-visible"
-                    >
-                      {/* Continuous looping hand-drawn ink stroke under "you?" */}
-                      <motion.path
-                        d="M 2,10 C 24,12 52,11 72,8"
-                        stroke="#D97757"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        animate={{
-                          pathLength: [0, 1, 1, 1, 0],
-                          opacity: [0, 1, 1, 1, 0],
-                        }}
-                        transition={{
-                          duration: 4.6,
-                          repeat: Infinity,
-                          ease: [0.16, 1, 0.3, 1],
-                          times: [0, 0.22, 0.78, 0.92, 1],
-                        }}
-                      />
-                      {/* Continuous looping delicate little cross (+) drawing under 'u' */}
-                      <motion.path
-                        d="M 77,4 L 85,12 M 85,4 L 77,12"
-                        stroke="#D97757"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        animate={{
-                          pathLength: [0, 0, 1, 1, 1, 0],
-                          opacity: [0, 0, 1, 1, 1, 0],
-                          scale: [0.7, 0.7, 1.15, 1, 1, 0.7],
-                        }}
-                        transition={{
-                          duration: 4.6,
-                          repeat: Infinity,
-                          ease: [0.16, 1, 0.3, 1],
-                          times: [0, 0.16, 0.28, 0.78, 0.92, 1],
-                        }}
-                      />
-                    </svg>
-                  </motion.span>
-                </motion.h1>
-                <motion.p
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.45, delay: 0.65, ease: "easeOut" }}
-                  className="mt-3 text-[15px] text-[#666664] font-normal tracking-tight"
-                >
-                  Select your role to continue.
-                </motion.p>
-              </div>
+              <p className="mb-5 text-[15px] text-[#666664] font-normal tracking-tight text-center">
+                Select your role
+              </p>
 
               <RoleSelector onSelectRole={handleSelectRole} />
+
+              {/* Add Students Card */}
+              <button
+                type="button"
+                onClick={() => setIsAddStudentsOpen(true)}
+                className="mt-3 group relative flex h-[72px] w-full items-center justify-between rounded-2xl border border-black/10 bg-white px-5 transition-all duration-200 ease-out shadow-[0_2px_8px_rgba(0,0,0,0.04),0_8px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.06)] hover:border-black/30 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black/[0.04] text-black group-hover:bg-black group-hover:text-white transition-all duration-200 shadow-sm">
+                    <UserPlus className="h-5 w-5" />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[15px] font-semibold leading-tight text-black tracking-tight">
+                      Add Students
+                    </span>
+                    <span className="mt-1 text-[13px] leading-tight text-black/50 group-hover:text-black/70 transition-colors truncate">
+                      Enroll single or multiple students
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-black/30 shrink-0 transition-transform duration-200 group-hover:translate-x-1 group-hover:text-black" />
+              </button>
             </motion.div>
           ) : (
             <motion.div
@@ -205,6 +196,14 @@ export default function PinLoginPage() {
           )}
         </AnimatePresence>
       </div>
+
+      {/* Quick Add Students Modal */}
+      <QuickAddStudentsModal
+        isOpen={isAddStudentsOpen}
+        onClose={() => setIsAddStudentsOpen(false)}
+        stats={studentStats}
+        onAdded={(stats) => setStudentStats(stats)}
+      />
 
       {/* Fixed bottom-center footer */}
       <footer className="fixed bottom-6 left-0 right-0 text-center select-none pointer-events-none">

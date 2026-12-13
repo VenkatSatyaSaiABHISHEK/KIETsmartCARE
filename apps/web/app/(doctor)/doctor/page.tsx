@@ -43,6 +43,8 @@ function DoctorPortalContent() {
     {
       id: "tablet-1",
       label: "Tablet 1",
+      tabletName: "",
+      medicineId: null,
       tabletsPerDose: 1,
       totalDoses: 3,
       schedule: [
@@ -85,6 +87,8 @@ function DoctorPortalContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmationBanner, setConfirmationBanner] = useState<string | null>(null);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [problemError, setProblemError] = useState<string | null>(null);
+  const [tabletError, setTabletError] = useState<string | null>(null);
 
   // Timer Effect
   useEffect(() => {
@@ -113,6 +117,7 @@ function DoctorPortalContent() {
     return (
       selectedProblems.length > 0 ||
       tabletGroups.length > 1 ||
+      tabletGroups.some((g) => g.tabletName.trim().length > 0) ||
       tabletGroups[0].totalDoses !== 3 ||
       tabletGroups[0].tabletsPerDose !== 1 ||
       followUp !== "none"
@@ -147,6 +152,8 @@ function DoctorPortalContent() {
             {
               id: "tablet-1",
               label: "Tablet 1",
+              tabletName: "",
+              medicineId: null,
               tabletsPerDose: 1,
               totalDoses: 3,
               schedule: [
@@ -228,13 +235,22 @@ function DoctorPortalContent() {
 
   // Problem toggle handler
   const handleToggleProblem = (problem: string) => {
+    setProblemError(null);
     setSelectedProblems((prev) =>
       prev.includes(problem) ? prev.filter((p) => p !== problem) : [...prev, problem]
     );
   };
 
+  const handleChangeOtherText = (text: string) => {
+    if (text.trim()) setProblemError(null);
+    setOtherProblemText(text);
+  };
+
   // Tablet Groups Handlers
   const handleUpdateTabletGroup = (index: number, updated: TabletGroupState) => {
+    if (updated.tabletName.trim()) {
+      setTabletError(null);
+    }
     setTabletGroups((prev) => {
       const copy = [...prev];
       copy[index] = updated;
@@ -248,6 +264,8 @@ function DoctorPortalContent() {
     const newGroup: TabletGroupState = {
       id: `tablet-${nextNum}`,
       label: `Tablet ${nextNum}`,
+      tabletName: "",
+      medicineId: null,
       tabletsPerDose: 1,
       totalDoses: 2,
       schedule: [
@@ -294,9 +312,16 @@ function DoctorPortalContent() {
 
   // Calculate real summary text for bottom bar
   const generateSummaryText = (): string => {
-    const problemsStr = selectedProblems.join(", ");
+    const combinedProblems = [
+      ...selectedProblems,
+      ...(otherProblemText.trim() ? [otherProblemText.trim()] : []),
+    ];
+    const problemsStr = combinedProblems.join(", ");
     const tabletsSummary = tabletGroups
-      .map((g) => `${g.label}: ${g.tabletsPerDose} per dose, ${g.totalDoses} doses`)
+      .map((g) => {
+        const name = g.tabletName?.trim() || g.label;
+        return `${name}: ${g.totalDoses} dose${g.totalDoses > 1 ? "s" : ""}`;
+      })
       .join("; ");
 
     if (problemsStr && tabletsSummary) {
@@ -307,10 +332,31 @@ function DoctorPortalContent() {
     return "";
   };
 
+  const hasProblem = selectedProblems.length > 0 || otherProblemText.trim().length > 0;
+  const missingTabletIdx = tabletGroups.findIndex((g) => !g.tabletName.trim());
+  const hasAllTabletNames = tabletGroups.length > 0 && missingTabletIdx === -1;
   const isReadyToReview =
-    selectedProblems.length > 0 &&
-    tabletGroups.length > 0 &&
+    hasProblem &&
+    hasAllTabletNames &&
     tabletGroups.every((g) => g.schedule.length > 0);
+
+  const handleReviewClick = () => {
+    if (!hasProblem) {
+      setProblemError("Please select or enter the patient's problem");
+      const el = document.getElementById("primary-problem-section");
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (!hasAllTabletNames) {
+      setTabletError("Tablet name is not given — please enter the tablet name");
+      const el = document.getElementById(`tablet-card-${missingTabletIdx}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    setProblemError(null);
+    setTabletError(null);
+    setIsReviewOpen(true);
+  };
 
   // Submit visit handler
   const handleSubmitConsultation = async () => {
@@ -333,16 +379,22 @@ function DoctorPortalContent() {
         finalFollowUpDate = new Date(customFollowUpDate).toISOString();
       }
 
+      const combinedProblems = [
+        ...selectedProblems,
+        ...(otherProblemText.trim() ? [otherProblemText.trim()] : []),
+      ];
+
       const payload = {
         student_id: activeStudent.id,
         roll_number: activeStudent.roll_number,
-        problems: selectedProblems,
-        problem_category: selectedProblems[0] || "General Health",
-        other_problem: otherProblemText || undefined,
+        problems: combinedProblems,
+        problem_category: combinedProblems[0] || "General Health",
+        other_problem: otherProblemText.trim() || undefined,
         consultation_seconds: consultationSeconds,
         follow_up_date: finalFollowUpDate,
         tablet_groups: tabletGroups.map((g) => ({
-          label: g.label,
+          label: g.tabletName?.trim() || g.label,
+          medicine_id: g.medicineId || null,
           tablets_per_dose: g.tabletsPerDose,
           total_doses: g.totalDoses,
           schedule: g.schedule.map((slot, idx) => ({
@@ -532,7 +584,7 @@ function DoctorPortalContent() {
             selectedProblems={selectedProblems}
             onToggleProblem={handleToggleProblem}
             otherProblemText={otherProblemText}
-            onChangeOtherText={setOtherProblemText}
+            onChangeOtherText={handleChangeOtherText}
             tabletGroups={tabletGroups}
             onUpdateTabletGroup={handleUpdateTabletGroup}
             onAddTabletGroup={handleAddTabletGroup}
@@ -541,6 +593,8 @@ function DoctorPortalContent() {
             customFollowUpDate={customFollowUpDate}
             onChangeFollowUp={handleChangeFollowUp}
             studentMealTimes={activeStudent.meal_times}
+            problemError={problemError}
+            tabletError={tabletError}
           />
         </div>
       </div>
@@ -548,8 +602,9 @@ function DoctorPortalContent() {
       {/* 3. FLOATING BOTTOM BAR (720px wide, centered) */}
       <FloatingBottomBar
         summaryText={generateSummaryText()}
+        warningText={problemError || tabletError}
         isReady={isReadyToReview}
-        onReview={() => setIsReviewOpen(true)}
+        onReview={handleReviewClick}
       />
 
       {/* 4. REVIEW MODAL */}

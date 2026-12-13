@@ -138,12 +138,17 @@ export async function GET(req: NextRequest) {
 
     // 2. If general search query (autocomplete)
     if (query) {
+      const safeQuery = query.replace(/[,()]/g, " ").trim();
+      if (!safeQuery) {
+        return NextResponse.json({ students: [] });
+      }
       const { data: students, error } = await supabase
         .from("students")
         .select("id, roll_number, name, branch, year")
         .eq("status", "active")
-        .or(`name.ilike.%${query}%,roll_number.ilike.%${query}%`)
-        .limit(8);
+        .or(`roll_number.ilike.%${safeQuery}%,name.ilike.%${safeQuery}%`)
+        .order("roll_number", { ascending: true })
+        .limit(10);
 
       if (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });

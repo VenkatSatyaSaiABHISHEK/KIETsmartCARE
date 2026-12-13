@@ -31,16 +31,24 @@ export function DoctorMasthead() {
       fetch("/api/doctor/alerts", { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data?.alerts) {
-            setOpenAlertCount(data.alerts.length);
+          if (data) {
+            setOpenAlertCount(
+              typeof data.grouped_count === "number"
+                ? data.grouped_count
+                : data.alerts?.length || 0
+            );
           }
         })
         .catch(() => {});
     };
 
     fetchAlertCount();
+    window.addEventListener("doctor-alerts-updated", fetchAlertCount);
     const interval = setInterval(fetchAlertCount, 20000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("doctor-alerts-updated", fetchAlertCount);
+    };
   }, []);
 
   // Close mobile menu whenever pathname changes
@@ -74,18 +82,10 @@ export function DoctorMasthead() {
           <Link
             href="/doctor"
             className="flex items-center gap-2.5 hover:opacity-90 transition-opacity shrink-0 group"
-            title="KIET Smart Care - Doctor Portal"
+            title="KIET Health Care - Doctor Portal"
           >
-            {/* Compact Brand Logo Icon replacing long text */}
-            <div className="relative">
-              <img
-                src="/logo.png"
-                alt="KIET Care Logo"
-                className="h-8 w-8 rounded-lg object-contain shadow-sm border border-black/5 group-hover:scale-105 transition-transform"
-              />
-            </div>
             <span className="hidden md:inline font-serif text-[17px] font-semibold text-[#0F1B33] tracking-tight">
-              KIET Smart Care
+              KIET Health Care
             </span>
             <span className="inline-flex md:hidden text-[11px] font-semibold tracking-wider uppercase text-neutral-600 bg-black/[0.04] px-2 py-0.5 rounded-full border border-black/[0.04]">
               OPD
@@ -120,8 +120,7 @@ export function DoctorMasthead() {
                   <span className="relative z-10">{link.label}</span>
                   {link.count > 0 && (
                     <span className="relative ml-2 flex items-center z-10">
-                      <span className="absolute -inset-0.5 rounded-full bg-rose-500 opacity-75 animate-ping" />
-                      <span className="relative px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold tabular-nums shadow-sm">
+                      <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-bold tabular-nums shadow-sm">
                         {link.count}
                       </span>
                     </span>
@@ -132,17 +131,8 @@ export function DoctorMasthead() {
           </nav>
         </div>
 
-        {/* Right: Desktop Doctor Profile & Mobile Hamburger Menu Button */}
+        {/* Right: Sign Out & Mobile Hamburger Menu Button */}
         <div className="flex items-center gap-3 sm:gap-5">
-          <div className="text-right hidden sm:block">
-            <div className="font-serif font-bold text-[14px] text-[#0F1B33] leading-tight">
-              {doctorName}
-            </div>
-            <div className="text-[12px] font-sans text-[#6B7280] leading-tight mt-0.5">
-              {doctorQualification}
-            </div>
-          </div>
-
           <button
             type="button"
             onClick={handleSignOut}
@@ -218,8 +208,7 @@ export function DoctorMasthead() {
                   <div className="flex items-center gap-1.5">
                     {link.count > 0 && (
                       <span className="relative flex items-center">
-                        <span className="absolute -inset-0.5 rounded-full bg-rose-500 opacity-75 animate-ping" />
-                        <span className="relative px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold tabular-nums">
+                        <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold tabular-nums">
                           {link.count}
                         </span>
                       </span>

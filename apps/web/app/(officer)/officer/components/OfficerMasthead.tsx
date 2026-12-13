@@ -80,15 +80,10 @@ export function OfficerMasthead() {
             <Link
               href="/officer"
               className="flex items-center gap-2.5 hover:opacity-90 transition-opacity shrink-0 group"
-              title="KIET Smart Care - Health Officer Portal"
+              title="KIET Health Care - Health Officer Portal"
             >
-              <img
-                src="/logo.png"
-                alt="KIET Care Logo"
-                className="h-8 w-8 rounded-lg object-contain shadow-sm border border-black/5 group-hover:scale-105 transition-transform"
-              />
               <span className="hidden md:inline font-serif text-[17px] font-semibold text-[#0F1B33] tracking-tight">
-                KIET Smart Care
+                KIET Health Care
               </span>
               <span className="inline-flex md:hidden text-[11px] font-semibold tracking-wider uppercase text-neutral-600 bg-black/[0.04] px-2 py-0.5 rounded-full border border-black/[0.04]">
                 Officer

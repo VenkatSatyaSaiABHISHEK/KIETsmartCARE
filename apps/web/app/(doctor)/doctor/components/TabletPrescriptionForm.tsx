@@ -16,8 +16,10 @@ export interface ScheduledDoseItem {
 
 export interface TabletGroupState {
   id: string;
-  label: string; // "Tablet 1" ... "Tablet 4"
-  tabletsPerDose: number; // 1-5
+  label: string; // Fallback label "Tablet 1" ... "Tablet 4"
+  tabletName: string; // Entered medicine name
+  medicineId?: string | null;
+  tabletsPerDose: number; // Default 1
   totalDoses: number; // 1-7
   schedule: ScheduledDoseItem[];
 }
@@ -35,6 +37,8 @@ interface TabletPrescriptionFormProps {
   customFollowUpDate: string;
   onChangeFollowUp: (val: string, customDate?: string) => void;
   studentMealTimes?: { breakfast: string; lunch: string; dinner: string };
+  problemError?: string | null;
+  tabletError?: string | null;
 }
 
 const PROBLEM_OPTIONS = [
@@ -46,42 +50,6 @@ const PROBLEM_OPTIONS = [
   "Vomiting",
   "Sore throat",
   "Injury",
-  "Other",
-];
-
-const CLINICAL_PRESETS = [
-  {
-    icon: "🌡️",
-    label: "Viral Fever (3 Days)",
-    problems: ["Fever", "Body pain"],
-    tabletsPerDose: 1,
-    totalDoses: 3,
-    mealRelation: "after" as const,
-  },
-  {
-    icon: "🤧",
-    label: "Cold & Cough (3 Days)",
-    problems: ["Cold and cough", "Sore throat"],
-    tabletsPerDose: 1,
-    totalDoses: 3,
-    mealRelation: "after" as const,
-  },
-  {
-    icon: "💊",
-    label: "Gastritis Relief (3 Days)",
-    problems: ["Stomach pain"],
-    tabletsPerDose: 1,
-    totalDoses: 3,
-    mealRelation: "before" as const,
-  },
-  {
-    icon: "⚡",
-    label: "Acute Headache (2 Days)",
-    problems: ["Headache"],
-    tabletsPerDose: 1,
-    totalDoses: 2,
-    mealRelation: "after" as const,
-  },
 ];
 
 export function TabletPrescriptionForm({
@@ -97,6 +65,8 @@ export function TabletPrescriptionForm({
   customFollowUpDate,
   onChangeFollowUp,
   studentMealTimes,
+  problemError,
+  tabletError,
 }: TabletPrescriptionFormProps) {
   // Popover state for editing a schedule segment
   const [activePopover, setActivePopover] = useState<{
@@ -104,24 +74,13 @@ export function TabletPrescriptionForm({
     doseIndex: number;
   } | null>(null);
 
-  // Helper to apply 1-click clinical presets
-  const handleApplyPreset = (preset: typeof CLINICAL_PRESETS[0]) => {
-    // 1. Ensure problems are selected
-    preset.problems.forEach((p) => {
-      if (!selectedProblems.includes(p)) onToggleProblem(p);
+  const handleTabletNameChange = (groupIndex: number, name: string) => {
+    const group = tabletGroups[groupIndex];
+    onUpdateTabletGroup(groupIndex, {
+      ...group,
+      tabletName: name,
+      medicineId: null,
     });
-
-    // 2. Configure primary tablet group
-    if (tabletGroups.length > 0) {
-      const relation = preset.mealRelation || "after";
-      const sched = generateDoses(preset.totalDoses, relation);
-      onUpdateTabletGroup(0, {
-        ...tabletGroups[0],
-        tabletsPerDose: preset.tabletsPerDose,
-        totalDoses: preset.totalDoses,
-        schedule: sched,
-      });
-    }
   };
 
   // Helper to calculate initial sequential doses
@@ -276,33 +235,22 @@ export function TabletPrescriptionForm({
 
   return (
     <div className="w-full flex flex-col space-y-6 select-none font-sans text-[#0F1B33]">
-      {/* 0. 1-CLICK CLINICAL PRESETS (Doctor Speed Supercharger) */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-white border border-black/[0.06] shadow-[0_2px_10px_rgba(15,27,51,0.03)] flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280] flex items-center gap-1.5">
-            <span>⚡ QUICK CLINICAL PRESETS</span>
-          </div>
-          <span className="text-[11px] text-[#6B7280] hidden sm:inline">1-click symptoms &amp; dosing setup</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {CLINICAL_PRESETS.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              onClick={() => handleApplyPreset(preset)}
-              className="h-9 px-3.5 rounded-xl text-[12px] font-medium bg-neutral-50 hover:bg-neutral-100 hover:border-black/20 active:scale-95 text-[#0F1B33] border border-black/10 transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
-            >
-              <span>{preset.icon}</span>
-              <span>{preset.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* 1. PROBLEM SECTION */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-white border border-black/[0.06] shadow-[0_2px_10px_rgba(15,27,51,0.03)]">
-        <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-3">
-          PRIMARY SYMPTOMS / PROBLEM
+      <div
+        id="primary-problem-section"
+        className={`p-5 sm:p-6 rounded-2xl bg-white border shadow-[0_2px_10px_rgba(15,27,51,0.03)] transition-colors ${
+          problemError ? "border-rose-300 ring-1 ring-rose-200" : "border-black/[0.06]"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+            PRIMARY SYMPTOMS / PROBLEM
+          </div>
+          {problemError && (
+            <span className="text-[12px] font-medium text-[#B91C1C]">
+              {problemError}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -325,18 +273,16 @@ export function TabletPrescriptionForm({
           })}
         </div>
 
-        {/* Text field if 'Other' is selected */}
-        {selectedProblems.includes("Other") && (
-          <div className="mt-3 max-w-[420px]">
-            <input
-              type="text"
-              placeholder="Specify clinical description..."
-              value={otherProblemText}
-              onChange={(e) => onChangeOtherText(e.target.value)}
-              className="w-full h-9 px-3.5 text-[13px] border border-black/10 rounded-xl bg-neutral-50/50 text-[#0F1B33] placeholder-[#9CA3AF] focus:outline-none focus:ring-1 focus:ring-black"
-            />
-          </div>
-        )}
+        {/* Always-visible Other Problem input box (replaces Other button) */}
+        <div className="mt-3 max-w-[460px]">
+          <input
+            type="text"
+            placeholder="Other problem (type any custom symptom or diagnosis)"
+            value={otherProblemText}
+            onChange={(e) => onChangeOtherText(e.target.value)}
+            className="w-full h-10 px-3.5 text-[13px] border border-[#E5E7EB] rounded-xl bg-neutral-50/50 text-[#0F1B33] placeholder-[#9CA3AF] focus:outline-none focus:bg-white focus:border-[#1D4ED8] transition-colors"
+          />
+        </div>
       </div>
 
       {/* 2. TABLETS SECTION (Tablet 1 to Tablet 4) */}
@@ -345,76 +291,76 @@ export function TabletPrescriptionForm({
           MEDICATION SCHEDULE
         </div>
 
-        {tabletGroups.map((group, groupIdx) => (
-          <div key={group.id} className="p-5 sm:p-6 rounded-2xl bg-white border border-black/[0.06] shadow-[0_2px_12px_rgba(15,27,51,0.03)] space-y-4">
-            {/* Header: Label ("Tablet 1") + Optional Remove */}
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif text-[18px] font-bold text-[#0F1B33]">
-                {group.label}
-              </h3>
+        {tabletGroups.map((group, groupIdx) => {
+          const isMissingName = Boolean(tabletError && !group.tabletName.trim());
+          return (
+          <div
+            key={group.id}
+            id={`tablet-card-${groupIdx}`}
+            className={`p-5 sm:p-6 rounded-2xl bg-white border shadow-[0_2px_12px_rgba(15,27,51,0.03)] space-y-4 transition-colors ${
+              isMissingName ? "border-rose-400 ring-1 ring-rose-200" : "border-black/[0.06]"
+            }`}
+          >
+            {/* Header: Plain Tablet Name Input + Optional Remove */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex-1 max-w-[420px]">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+                    TABLET NAME
+                  </label>
+                  {isMissingName && (
+                    <span className="text-[12px] font-medium text-[#B91C1C]">
+                      Tablet name is not given
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Enter tablet name"
+                  value={group.tabletName}
+                  onChange={(e) => handleTabletNameChange(groupIdx, e.target.value)}
+                  className={`w-full h-10 px-3.5 text-[14px] font-medium border rounded-[8px] bg-neutral-50/50 text-[#0F1B33] placeholder-[#9CA3AF] focus:outline-none focus:bg-white transition-colors ${
+                    isMissingName
+                      ? "border-rose-400 focus:border-rose-500"
+                      : "border-[#E5E7EB] focus:border-[#1D4ED8]"
+                  }`}
+                />
+              </div>
+
               {groupIdx > 0 && (
                 <button
                   type="button"
                   onClick={() => onRemoveTabletGroup(groupIdx)}
-                  className="text-[12px] font-sans text-[#B91C1C] hover:underline cursor-pointer"
+                  className="mt-6 text-[12px] font-sans text-[#B91C1C] hover:underline cursor-pointer shrink-0"
                 >
                   Remove
                 </button>
               )}
             </div>
 
-            {/* Row of Tablets per dose & Doses */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              {/* TABLETS PER DOSE (1 to 5, 44px min tap target) */}
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-2">
-                  TABLETS PER DOSE
-                </div>
-                <div className="flex items-center gap-2">
-                  {[1, 2, 3, 4, 5].map((num) => {
-                    const isSel = group.tabletsPerDose === num;
-                    return (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => handleTabletsPerDoseChange(groupIdx, num)}
-                        className={`w-11 h-11 rounded-[6px] text-[15px] font-medium transition-colors cursor-pointer border ${
-                          isSel
-                            ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
-                            : "bg-white text-[#0F1B33] border-[#E5E7EB] hover:bg-slate-50"
-                        }`}
-                      >
-                        {num}
-                      </button>
-                    );
-                  })}
-                </div>
+            {/* DOSES (1 to 7) */}
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-2">
+                DOSES
               </div>
-
-              {/* DOSES (1 to 7) */}
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-2">
-                  DOSES
-                </div>
-                <div className="flex items-center gap-2">
-                  {[1, 2, 3, 4, 5, 6, 7].map((num) => {
-                    const isSel = group.totalDoses === num;
-                    return (
-                      <button
-                        key={num}
-                        type="button"
-                        onClick={() => handleTotalDosesChange(groupIdx, num)}
-                        className={`w-11 h-11 rounded-[6px] text-[15px] font-medium transition-colors cursor-pointer border ${
-                          isSel
-                            ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
-                            : "bg-white text-[#0F1B33] border-[#E5E7EB] hover:bg-slate-50"
-                        }`}
-                      >
-                        {num}
-                      </button>
-                    );
-                  })}
-                </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {[1, 2, 3, 4, 5, 6, 7].map((num) => {
+                  const isSel = group.totalDoses === num;
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => handleTotalDosesChange(groupIdx, num)}
+                      className={`w-11 h-11 rounded-[6px] text-[15px] font-medium transition-colors cursor-pointer border ${
+                        isSel
+                          ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
+                          : "bg-white text-[#0F1B33] border-[#E5E7EB] hover:bg-slate-50"
+                      }`}
+                    >
+                      {num}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -569,17 +515,19 @@ export function TabletPrescriptionForm({
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
 
-        {/* Add Another Tablet (Text Link, deep blue, max 4) */}
+        {/* Add Another Tablet (clear + button, max 4) */}
         {tabletGroups.length < 4 && (
           <div className="pt-1">
             <button
               type="button"
               onClick={onAddTabletGroup}
-              className="text-[13px] font-sans font-medium text-[#1D4ED8] hover:underline cursor-pointer"
+              className="h-10 px-4 rounded-xl border border-dashed border-[#1D4ED8]/40 bg-[#F0F7FF]/50 hover:bg-[#F0F7FF] text-[13px] font-sans font-semibold text-[#1D4ED8] inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              Add another tablet (up to 4)
+              <span className="text-[16px] leading-none">+</span>
+              <span>Add another tablet (up to 4)</span>
             </button>
           </div>
         )}

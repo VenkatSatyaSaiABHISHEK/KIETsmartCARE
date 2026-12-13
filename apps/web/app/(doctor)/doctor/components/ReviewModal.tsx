@@ -56,7 +56,7 @@ export function ReviewModal({
         });
       }
       timeMap.get(timeKey)!.tabletsSummary.push(
-        `${group.label} x ${group.tabletsPerDose} tablet${
+        `${group.tabletName?.trim() || group.label} x ${group.tabletsPerDose} tablet${
           group.tabletsPerDose > 1 ? "s" : ""
         }`
       );
@@ -80,9 +80,9 @@ export function ReviewModal({
       ? customFollowUpDate
       : "None requested";
 
-  const allProblems = [...selectedProblems];
-  if (otherProblemText && allProblems.includes("Other")) {
-    allProblems[allProblems.indexOf("Other")] = `Other (${otherProblemText})`;
+  const allProblems = [...selectedProblems.filter((p) => p !== "Other")];
+  if (otherProblemText?.trim()) {
+    allProblems.push(otherProblemText.trim());
   }
 
   return (
