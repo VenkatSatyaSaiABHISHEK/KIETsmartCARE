@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { UserPlus, ChevronRight } from "lucide-react";
+import { UserPlus, Pill } from "lucide-react";
 import { RoleSelector } from "@/components/auth/RoleSelector";
 import { PinInput } from "@/components/auth/PinInput";
 import { QuickAddStudentsModal } from "@/components/auth/QuickAddStudentsModal";
+import { QuickAddMedicinesModal } from "@/components/auth/QuickAddMedicinesModal";
 import { UserRole } from "@/lib/auth/pin-service";
 
 export default function PinLoginPage() {
@@ -17,6 +18,8 @@ export default function PinLoginPage() {
   const [remainingAttempts, setRemainingAttempts] = useState<number | null>(null);
   const [isDoctorPeeking, setIsDoctorPeeking] = useState(false);
   const [isAddStudentsOpen, setIsAddStudentsOpen] = useState(false);
+  const [isAddMedicinesOpen, setIsAddMedicinesOpen] = useState(false);
+  const [medicinesTotalCount, setMedicinesTotalCount] = useState(0);
   const [studentStats, setStudentStats] = useState<{
     total: number;
     hostlers: number;
@@ -33,6 +36,15 @@ export default function PinLoginPage() {
             hostlers: data.hostlers || 0,
             dayScholars: data.dayScholars || 0,
           });
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/medicines/quick-add", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.total === "number") {
+          setMedicinesTotalCount(data.total);
         }
       })
       .catch(() => {});
@@ -150,27 +162,44 @@ export default function PinLoginPage() {
 
               <RoleSelector onSelectRole={handleSelectRole} />
 
-              {/* Add Students Card */}
-              <button
-                type="button"
-                onClick={() => setIsAddStudentsOpen(true)}
-                className="mt-3 group relative flex h-[72px] w-full items-center justify-between rounded-2xl border border-black/10 bg-white px-5 transition-all duration-200 ease-out shadow-[0_2px_8px_rgba(0,0,0,0.04),0_8px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.06)] hover:border-black/30 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black/[0.04] text-black group-hover:bg-black group-hover:text-white transition-all duration-200 shadow-sm">
-                    <UserPlus className="h-5 w-5" />
+              {/* Two Boxes: Add Students & Add Medicines */}
+              <div className="mt-3 grid grid-cols-2 gap-3 w-full">
+                <button
+                  type="button"
+                  onClick={() => setIsAddStudentsOpen(true)}
+                  className="group relative flex h-[74px] items-center gap-3 rounded-2xl border border-black/10 bg-white px-4 transition-all duration-200 ease-out shadow-[0_2px_8px_rgba(0,0,0,0.04),0_8px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.06)] hover:border-black/30 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black text-left cursor-pointer"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/[0.04] text-black group-hover:bg-black group-hover:text-white transition-all duration-200 shadow-sm">
+                    <UserPlus className="h-4 w-4" />
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-[15px] font-semibold leading-tight text-black tracking-tight">
+                    <span className="text-[14px] font-semibold leading-tight text-black tracking-tight truncate">
                       Add Students
                     </span>
-                    <span className="mt-1 text-[13px] leading-tight text-black/50 group-hover:text-black/70 transition-colors truncate">
-                      Enroll single or multiple students
+                    <span className="mt-1 text-[11px] leading-tight text-black/50 group-hover:text-black/70 transition-colors truncate">
+                      Form or Excel
                     </span>
                   </div>
-                </div>
-                <ChevronRight className="h-4 w-4 text-black/30 shrink-0 transition-transform duration-200 group-hover:translate-x-1 group-hover:text-black" />
-              </button>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsAddMedicinesOpen(true)}
+                  className="group relative flex h-[74px] items-center gap-3 rounded-2xl border border-black/10 bg-white px-4 transition-all duration-200 ease-out shadow-[0_2px_8px_rgba(0,0,0,0.04),0_8px_20px_rgba(0,0,0,0.04)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.12),0_4px_12px_rgba(0,0,0,0.06)] hover:border-black/30 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black text-left cursor-pointer"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/[0.04] text-black group-hover:bg-black group-hover:text-white transition-all duration-200 shadow-sm">
+                    <Pill className="h-4 w-4" />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-[14px] font-semibold leading-tight text-black tracking-tight truncate">
+                      Add Medicines
+                    </span>
+                    <span className="mt-1 text-[11px] leading-tight text-black/50 group-hover:text-black/70 transition-colors truncate">
+                      {medicinesTotalCount > 0 ? `${medicinesTotalCount} in DB` : "Upload Excel"}
+                    </span>
+                  </div>
+                </button>
+              </div>
             </motion.div>
           ) : (
             <motion.div
@@ -203,6 +232,14 @@ export default function PinLoginPage() {
         onClose={() => setIsAddStudentsOpen(false)}
         stats={studentStats}
         onAdded={(stats) => setStudentStats(stats)}
+      />
+
+      {/* Quick Add Medicines Modal */}
+      <QuickAddMedicinesModal
+        isOpen={isAddMedicinesOpen}
+        onClose={() => setIsAddMedicinesOpen(false)}
+        totalCount={medicinesTotalCount}
+        onUpdated={(newTotal) => setMedicinesTotalCount(newTotal)}
       />
 
       {/* Fixed bottom-center footer */}

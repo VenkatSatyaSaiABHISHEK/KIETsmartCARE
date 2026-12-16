@@ -63,6 +63,10 @@ export function ReviewModal({
     });
   });
 
+  const sosGroups = tabletGroups.filter(
+    (g) => g.frequency === "SOS" || g.schedule.length === 0
+  );
+
   const sortedSlots = Array.from(timeMap.values()).sort((a, b) =>
     a.key.localeCompare(b.key)
   );
@@ -135,6 +139,7 @@ export function ReviewModal({
           </div>
 
           {/* Grouped Time Schedule */}
+          {sortedSlots.length > 0 && (
           <div className="space-y-2 pt-2 border-t border-black/[0.06]">
             <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
               DOSES BY TIME
@@ -153,6 +158,28 @@ export function ReviewModal({
               ))}
             </div>
           </div>
+          )}
+
+          {/* As Needed (SOS) Medicines */}
+          {sosGroups.length > 0 && (
+          <div className="space-y-2 pt-2 border-t border-black/[0.06]">
+            <div className="text-[11px] font-sans font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+              AS NEEDED (SOS)
+            </div>
+            <div className="divide-y divide-black/[0.04] text-[13px] font-sans">
+              {sosGroups.map((g) => (
+                <div key={g.id} className="py-2 flex items-baseline justify-between gap-4">
+                  <div className="font-medium text-[#0F1B33]">
+                    {g.tabletName?.trim() || g.label} &times; {g.tabletsPerDose} tablet{g.tabletsPerDose > 1 ? "s" : ""}
+                  </div>
+                  <div className="text-right text-[#4B5563] font-medium bg-neutral-100 px-2 py-0.5 rounded-md">
+                    SOS (In need &bull; No alarm)
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          )}
 
           {/* Follow-up */}
           <div className="pt-2 border-t border-black/[0.06] flex items-baseline justify-between text-[13px] font-sans">

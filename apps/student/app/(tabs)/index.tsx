@@ -5,16 +5,20 @@ import {
   View,
   ScrollView,
   RefreshControl,
-  SafeAreaView,
   TouchableOpacity,
   AppState,
   Platform,
 } from 'react-native';
-import { Volume2, Clock } from 'lucide-react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Volume2, Clock, LogOut, Pill } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { AuthService } from '../../src/services/auth';
 import { NextDoseCard } from '../../src/components/NextDoseCard';
 import { RecoveryCard } from '../../src/components/RecoveryCard';
 import { TodayTimeline } from '../../src/components/TodayTimeline';
 import { HomeSkeletonLoader } from '../../src/components/SkeletonLoader';
+import { AlarmTakeoverModal } from '../../src/components/AlarmTakeoverModal';
 import { StudentApi } from '../../src/services/student-api';
 import { ReminderEngine } from '../../src/services/reminder-engine';
 import {
@@ -25,21 +29,26 @@ import {
 } from '../../src/services/sound-player';
 import {
   DoseScheduleRecord,
+  PrescriptionRecord,
   RecoveryInquiry,
   StudentProfileData,
 } from '../../src/types/student';
 
 export default function StudentHomeScreen() {
+  const router = useRouter();
   const [profile, setProfile] = useState<StudentProfileData | null>(null);
   const [doses, setDoses] = useState<DoseScheduleRecord[]>([]);
+  const [sosMedicines, setSosMedicines] = useState<PrescriptionRecord['medicines']>([]);
   const [recoveryInquiry, setRecoveryInquiry] = useState<RecoveryInquiry | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [soundTested, setSoundTested] = useState(false);
   const [currentClockTime, setCurrentClockTime] = useState(new Date());
+  const [activeAlarmDose, setActiveAlarmDose] = useState<DoseScheduleRecord | null>(null);
 
-  // Track already sounded doses to avoid repeat ringing
+  // Track already sounded/answered doses to avoid repeat ringing or poll overwrite
   const alarmedDoseIdsRef = useRef<Set<string>>(new Set());
+  const answeredStatusRef = useRef<Map<string, 'taken' | 'taken_late' | 'not_taken'>>(new Map());
   const dosesRef = useRef<DoseScheduleRecord[]>([]);
 
   // Ticking 1-second live clock for precision watch synchronization
@@ -54,6 +63,7 @@ export default function StudentHomeScreen() {
         if ((d.status === 'scheduled' || d.status === 'unconfirmed') && !alarmedDoseIdsRef.current.has(d.id)) {
           if (isDoseDueNow(d)) {
             alarmedDoseIdsRef.current.add(d.id);
+            setActiveAlarmDose(d);
             startContinuousAlarm().catch(() => {});
             break;
           }
@@ -99,10 +109,11 @@ export default function StudentHomeScreen() {
 
   const loadStudentData = async (forceFresh = false) => {
     try {
-      const [prof, dList, rec] = await Promise.all([
+      const [prof, dList, rec, prescriptionsList] = await Promise.all([
         StudentApi.getProfile(forceFresh).catch(() => null),
         StudentApi.getDoses(forceFresh).catch(() => []),
         StudentApi.getRecoveryInquiry().catch(() => null),
+        StudentApi.getPrescriptions(forceFresh).catch(() => []),
       ]);
       if (prof) setProfile(prof);
       if (dList) {
@@ -110,6 +121,11 @@ export default function StudentHomeScreen() {
         dosesRef.current = dList;
       }
       setRecoveryInquiry(rec);
+      const activeSos = (prescriptionsList || [])
+        .filter((p) => p.is_active)
+        .flatMap((p) => p.medicines || [])
+        .filter((m) => m.is_sos || m.dose?.toUpperCase().includes('SOS'));
+      setSosMedicines(activeSos);
 
       // Auto-schedule local notifications with Android system triggers immediately
       if (dList && dList.length > 0 && prof) {
@@ -131,23 +147,46 @@ export default function StudentHomeScreen() {
     const pollInterval = setInterval(async () => {
       try {
         const freshDoses = await StudentApi.getDoses();
+        const mergedDoses = freshDoses.map((d) => {
+          const localAns = answeredStatusRef.current.get(d.id);
+          return localAns && (d.status === 'scheduled' || d.status === 'unconfirmed')
+            ? { ...d, status: localAns }
+            : d;
+        });
         const prevKey = dosesRef.current.map((d) => `${d.id}-${d.status}-${d.scheduled_at || d.time}`).join(';');
-        const freshKey = freshDoses.map((d) => `${d.id}-${d.status}-${d.scheduled_at || d.time}`).join(';');
+        const freshKey = mergedDoses.map((d) => `${d.id}-${d.status}-${d.scheduled_at || d.time}`).join(';');
 
-        setDoses(freshDoses);
-        dosesRef.current = freshDoses;
+        setDoses(mergedDoses);
+        dosesRef.current = mergedDoses;
 
         if (prevKey !== freshKey) {
           const curProf = await StudentApi.getProfile();
-          ReminderEngine.syncAndScheduleAll(freshDoses, curProf?.meal_times, curProf).catch(() => {});
+          ReminderEngine.syncAndScheduleAll(mergedDoses, curProf?.meal_times, curProf).catch(() => {});
         }
       } catch (err) {
         console.warn('Dose check error:', err);
       }
     }, 2500);
 
+    const subNotif = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data: any = response?.notification?.request?.content?.data;
+      if (data?.type === 'NEW_PRESCRIPTION') {
+        loadStudentData(true);
+        return;
+      }
+      const target =
+        dosesRef.current.find((d) => d.id === data?.doseId) ||
+        dosesRef.current.find((d) => d.status === 'scheduled' || d.status === 'unconfirmed') ||
+        null;
+      if (target) {
+        setActiveAlarmDose(target);
+        startContinuousAlarm().catch(() => {});
+      }
+    });
+
     return () => {
       clearInterval(pollInterval);
+      subNotif.remove();
     };
   }, []);
 
@@ -165,8 +204,29 @@ export default function StudentHomeScreen() {
 
   const handleTestSound = async () => {
     await enableAudioAndNotifications();
-    await playAlarmChime();
+    const previewDose: DoseScheduleRecord = nextDose || {
+      id: 'test_alarm_preview',
+      prescription_id: 'test',
+      medicine_name: 'Sample Medicine',
+      dose: '1 tablet',
+      tablets: 1,
+      time: liveWatchTimeStr,
+      scheduled_time: liveWatchTimeStr,
+      scheduled_at: new Date().toISOString(),
+      meal_slot: 'morning',
+      slot: 'morning',
+      meal_relation: 'after',
+      status: 'scheduled',
+    };
+    setActiveAlarmDose(previewDose);
+    await startContinuousAlarm();
     setSoundTested(true);
+  };
+
+  const handleSignOut = async () => {
+    await stopAlarm().catch(() => {});
+    await AuthService.logout();
+    router.replace('/login');
   };
 
   // Find next upcoming scheduled/unconfirmed dose
@@ -192,8 +252,11 @@ export default function StudentHomeScreen() {
 
     const dosesToRecord = relatedDoses.length > 0 ? relatedDoses : targetDose ? [targetDose] : [];
 
-    // Mark as alarmed locally so 1-second loop never re-triggers them
-    dosesToRecord.forEach((d) => alarmedDoseIdsRef.current.add(d.id));
+    // Mark as alarmed & answered locally so 1-second loop & 2.5s poll never revert them
+    dosesToRecord.forEach((d) => {
+      alarmedDoseIdsRef.current.add(d.id);
+      answeredStatusRef.current.set(d.id, status);
+    });
 
     // Optimistically update UI for all sibling doses together
     setDoses((prev) =>
@@ -210,7 +273,7 @@ export default function StudentHomeScreen() {
       dosesToRecord.map((d) => ReminderEngine.recordDoseResponse(d.id, status))
     );
 
-    await loadStudentData();
+    await loadStudentData(true);
   };
 
   const handleSnooze = (doseId: string) => {
@@ -229,7 +292,7 @@ export default function StudentHomeScreen() {
   const handleAnswerRecovery = async (response: 'better' | 'same' | 'worse') => {
     if (recoveryInquiry) {
       await StudentApi.submitRecoveryResponse(recoveryInquiry.id, response);
-      await loadStudentData();
+      await loadStudentData(true);
     }
   };
 
@@ -264,16 +327,25 @@ export default function StudentHomeScreen() {
             <View style={styles.header}>
               <View style={styles.headerTop}>
                 <Text style={styles.greetingTitle}>Hello, {firstName}</Text>
-                <TouchableOpacity
-                  style={[styles.soundPill, soundTested && styles.soundPillActive]}
-                  onPress={handleTestSound}
-                  activeOpacity={0.8}
-                >
-                  <Volume2 size={14} color={soundTested ? '#059669' : '#0284C7'} />
-                  <Text style={[styles.soundPillText, soundTested && styles.soundPillTextActive]}>
-                    {soundTested ? 'Sound Verified \u2713' : 'Test Sound \uD83D\uDD0A'}
-                  </Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <TouchableOpacity
+                    style={[styles.soundPill, soundTested && styles.soundPillActive]}
+                    onPress={handleTestSound}
+                    activeOpacity={0.8}
+                  >
+                    <Volume2 size={14} color={soundTested ? '#059669' : '#0284C7'} />
+                    <Text style={[styles.soundPillText, soundTested && styles.soundPillTextActive]}>
+                      {soundTested ? 'Alarm Tested \u2713' : 'Test Alarm'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.soundPill, { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}
+                    onPress={handleSignOut}
+                    activeOpacity={0.8}
+                  >
+                    <LogOut size={13} color="#475569" />
+                  </TouchableOpacity>
+                </View>
               </View>
               <View style={styles.headerSubRow}>
                 <Text style={styles.dateSubtext}>{todayFormatted}</Text>
@@ -305,9 +377,67 @@ export default function StudentHomeScreen() {
               <Text style={styles.sectionHeading}>TODAY&apos;S SCHEDULE</Text>
               <TodayTimeline doses={doses} onAnswerDose={handleAnswerDose} />
             </View>
+
+            {/* 4. As-Needed (SOS) Medicines — calm neutral display, no alarm, no red light */}
+            {sosMedicines.length > 0 && (
+              <View style={styles.scheduleSection}>
+                <Text style={styles.sectionHeading}>AS NEEDED (SOS)</Text>
+                <View style={styles.sosListCard}>
+                  {sosMedicines.map((med, idx) => (
+                    <View
+                      key={`${med.name}-${idx}`}
+                      style={[styles.sosRow, idx > 0 && styles.sosRowBorder]}
+                    >
+                      <View style={styles.sosIconBox}>
+                        <Pill size={15} color="#475569" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sosMedName}>{med.name}</Text>
+                        <Text style={styles.sosMedMeta}>
+                          {med.dose} &bull; {med.meal_relation === 'after' ? 'After food' : 'Before food'}
+                        </Text>
+                      </View>
+                      <View style={styles.sosBadge}>
+                        <Text style={styles.sosBadgeText}>In need</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
           </>
         )}
       </ScrollView>
+
+      <AlarmTakeoverModal
+        dose={activeAlarmDose}
+        allDueDoses={activeAlarmDose ? [activeAlarmDose] : []}
+        allTodayDoses={doses}
+        profile={profile}
+        visible={Boolean(activeAlarmDose)}
+        onTakeDose={(doseId, status) => {
+          const id = Array.isArray(doseId) ? doseId[0] : doseId;
+          setActiveAlarmDose(null);
+          if (id === 'test_alarm_preview') {
+            stopAlarm();
+            return;
+          }
+          handleAnswerDose(id, status);
+        }}
+        onNotTaken={(doseId) => {
+          const id = Array.isArray(doseId) ? doseId[0] : doseId;
+          setActiveAlarmDose(null);
+          if (id === 'test_alarm_preview') {
+            stopAlarm();
+            return;
+          }
+          handleAnswerDose(id, 'not_taken');
+        }}
+        onDismiss={() => {
+          setActiveAlarmDose(null);
+          handleDismiss();
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -460,5 +590,51 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 12,
     fontWeight: '700',
+  },
+  sosListCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    paddingHorizontal: 14,
+  },
+  sosRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    gap: 10,
+  },
+  sosRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  sosIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sosMedName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0F1B33',
+  },
+  sosMedMeta: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  sosBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  sosBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
   },
 });

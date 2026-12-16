@@ -40,6 +40,7 @@ export class ReminderEngine {
     }
 
     try {
+      let scheduledViaNotifee = false;
       if (Platform.OS === 'android') {
         // Delete deprecated channels so system resets properly
         const oldChannels = [
@@ -61,11 +62,11 @@ export class ReminderEngine {
         // Configure high-priority alarm channel bypassing silent/vibrate when user needs medicine
         await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
           name: 'KIET Medicine Alarms',
-          description: 'High-importance loud medical dose alarm that rings with amplified sound and vibration',
+          description: 'High-importance medical dose alarm with chime sound and vibration',
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 800, 400, 800, 400, 1200],
           lightColor: '#0284C7',
-          sound: 'loud_alarm',
+          sound: 'chime_reminder',
           audioAttributes: {
             usage: Notifications.AndroidAudioUsage.ALARM,
             contentType: Notifications.AndroidAudioContentType.SONIFICATION,
@@ -88,9 +89,9 @@ export class ReminderEngine {
             await notifee.deleteChannel('kiet_alarm_full_screen').catch(() => {});
             await notifee.createChannel({
               id: NOTIFEE_FULLSCREEN_CHANNEL_ID,
-              name: 'KIET Medicine Alarms (Loud Alarm Wakeup)',
+              name: 'KIET Medicine Alarms (Chime)',
               importance: AndroidImportance.HIGH,
-              sound: 'loud_alarm',
+              sound: 'chime_reminder',
               vibration: true,
               vibrationPattern: [0, 800, 400, 800, 400, 1200],
               bypassDnd: true,
@@ -252,6 +253,7 @@ export class ReminderEngine {
       const uniqueNotifId = `kiet_dose_${group.triggerDate.getTime()}`;
 
       // 1. Android Native Full-Screen Intent via Notifee (wakes screen & displays full UI over lock screen)
+      let scheduledViaNotifee = false;
       if (Platform.OS === 'android') {
         try {
           const notifee = require('@notifee/react-native').default;
@@ -280,7 +282,7 @@ export class ReminderEngine {
                 channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
                 importance: AndroidImportance.HIGH,
                 category: AndroidCategory.ALARM,
-                sound: 'loud_alarm',
+                sound: 'chime_reminder',
                 loopSound: true,
                 lightUpScreen: true,
                 fullScreenAction: {
@@ -321,6 +323,7 @@ export class ReminderEngine {
                   },
                 }
               );
+              scheduledViaNotifee = true;
             } catch (exactErr) {
               await notifee.createTriggerNotification(
                 notifPayload,
@@ -333,6 +336,7 @@ export class ReminderEngine {
                   },
                 }
               );
+              scheduledViaNotifee = true;
             }
             scheduledCount += group.doses.length;
           }
@@ -341,7 +345,8 @@ export class ReminderEngine {
         }
       }
 
-      // 2. Dual-redundant Expo Scheduled Notification (ensures guaranteed firing on all devices)
+      // 2. Expo Scheduled Notification (fallback for iOS, Web, or Expo Go)
+      if (!scheduledViaNotifee) {
       try {
         await Notifications.scheduleNotificationAsync({
           identifier: uniqueNotifId,
@@ -367,6 +372,7 @@ export class ReminderEngine {
         scheduledCount += group.doses.length;
       } catch (err) {
         console.warn('Failed scheduling grouped notification:', err);
+      }
       }
     }
 
@@ -464,7 +470,8 @@ export class ReminderEngine {
       pulseCount++;
 
       try {
-        if (Platform.OS === 'android') {
+        let scheduledViaNotifee = false;
+      if (Platform.OS === 'android') {
           const notifee = require('@notifee/react-native').default;
           const { AndroidImportance, AndroidCategory, AndroidVisibility } = require('@notifee/react-native');
           if (notifee) {
@@ -477,7 +484,7 @@ export class ReminderEngine {
                 channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
                 importance: AndroidImportance.HIGH,
                 category: AndroidCategory.ALARM,
-                sound: 'loud_alarm',
+                sound: 'chime_reminder',
                 loopSound: true,
                 lightUpScreen: true,
                 asForegroundService: true,
@@ -517,6 +524,7 @@ export class ReminderEngine {
       this.notificationPulseTimer = null;
     }
     try {
+      let scheduledViaNotifee = false;
       if (Platform.OS === 'android') {
         const notifee = require('@notifee/react-native').default;
         if (notifee) {
@@ -596,6 +604,7 @@ export class ReminderEngine {
       const testId = `kiet_test_${triggerDate.getTime()}`;
 
       // 1. Full-Screen Intent trigger via Notifee
+      let scheduledViaNotifee = false;
       if (Platform.OS === 'android') {
         try {
           const notifee = require('@notifee/react-native').default;

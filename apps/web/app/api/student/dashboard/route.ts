@@ -101,14 +101,26 @@ export async function GET(req: NextRequest) {
       const endDate = new Date(startDate);
       endDate.setDate(startDate.getDate() + maxDays);
 
-      const medications = (v.visit_medications || []).map((vm: any) => ({
-        id: vm.id,
-        name: vm.label || vm.medicines?.name || "Prescribed Tablet",
-        dose: vm.dose || "1 tablet",
-        meal_relation: vm.meal_relation || "after",
-        meal_slot: vm.times_per_day === 2 ? "morning, night" : vm.times_per_day === 3 ? "morning, lunch, night" : "afternoon",
-        duration_days: vm.days || 1,
-      }));
+      const medications = (v.visit_medications || []).map((vm: any) => {
+        const isSos = typeof vm.dose === "string" && vm.dose.toUpperCase().includes("SOS");
+        return {
+          id: vm.id,
+          name: vm.label || vm.medicines?.name || "Prescribed Tablet",
+          dose: vm.dose || "1 tablet",
+          meal_relation: vm.meal_relation || "after",
+          meal_slot: isSos
+            ? "In need (SOS)"
+            : vm.times_per_day === 2
+            ? "morning, night"
+            : vm.times_per_day === 3
+            ? "morning, lunch, night"
+            : vm.times_per_day === 4
+            ? "morning, afternoon, evening, night"
+            : "morning",
+          duration_days: vm.days || 1,
+          is_sos: isSos,
+        };
+      });
 
       return {
         id: v.id,

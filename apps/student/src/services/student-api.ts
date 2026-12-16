@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   StudentProfileData,
@@ -13,13 +14,21 @@ import { OfflineQueue } from './offline-queue';
 import { DEFAULT_MEAL_TIMES } from '../constants/shared';
 
 export function getApiBaseUrl(): string {
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL;
+  }
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     const host = window.location.hostname;
     if (host === 'localhost' || host === '127.0.0.1') {
       return 'http://localhost:3000';
     }
   }
-  return process.env.EXPO_PUBLIC_API_URL || 'https://kiet-smart-care.vercel.app';
+  const hostUri = Constants.expoConfig?.hostUri;
+  if (hostUri) {
+    const lanIp = hostUri.split(':')[0];
+    if (lanIp) return `http://${lanIp}:3000`;
+  }
+  return 'http://localhost:3000';
 }
 
 interface CacheStore {
@@ -518,13 +527,17 @@ export class StudentApi {
                 ? new Date(v.follow_up_date).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
                 : 'As advised',
               is_active: v.status === 'active',
-              medicines: (v.visit_medications || []).map((m: any) => ({
-                name: m.label || m.medicines?.name || 'Prescribed Tablet',
-                dose: m.dose || '1 tablet',
-                meal_relation: m.meal_relation || 'after',
-                meal_slot: 'morning',
-                duration_days: m.days || 3,
-              })),
+              medicines: (v.visit_medications || []).map((m: any) => {
+                const isSos = typeof m.dose === 'string' && m.dose.toUpperCase().includes('SOS');
+                return {
+                  name: m.label || m.medicines?.name || 'Prescribed Tablet',
+                  dose: m.dose || '1 tablet',
+                  meal_relation: m.meal_relation || 'after',
+                  meal_slot: isSos ? 'In need (SOS)' : 'morning',
+                  duration_days: m.days || 3,
+                  is_sos: isSos,
+                };
+              }),
             };
           });
           if (mapped.length > 0) {

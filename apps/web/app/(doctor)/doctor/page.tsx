@@ -46,6 +46,7 @@ function DoctorPortalContent() {
       tabletName: "",
       medicineId: null,
       tabletsPerDose: 1,
+      frequency: "TID",
       totalDoses: 3,
       schedule: [
         {
@@ -118,7 +119,7 @@ function DoctorPortalContent() {
       selectedProblems.length > 0 ||
       tabletGroups.length > 1 ||
       tabletGroups.some((g) => g.tabletName.trim().length > 0) ||
-      tabletGroups[0].totalDoses !== 3 ||
+      tabletGroups[0].frequency !== "TID" ||
       tabletGroups[0].tabletsPerDose !== 1 ||
       followUp !== "none"
     );
@@ -155,6 +156,7 @@ function DoctorPortalContent() {
               tabletName: "",
               medicineId: null,
               tabletsPerDose: 1,
+              frequency: "TID",
               totalDoses: 3,
               schedule: [
                 {
@@ -267,6 +269,7 @@ function DoctorPortalContent() {
       tabletName: "",
       medicineId: null,
       tabletsPerDose: 1,
+      frequency: "BID",
       totalDoses: 2,
       schedule: [
         {
@@ -320,7 +323,9 @@ function DoctorPortalContent() {
     const tabletsSummary = tabletGroups
       .map((g) => {
         const name = g.tabletName?.trim() || g.label;
-        return `${name}: ${g.totalDoses} dose${g.totalDoses > 1 ? "s" : ""}`;
+        return g.frequency === "SOS"
+          ? `${name}: SOS (In need)`
+          : `${name}: ${g.frequency}`;
       })
       .join("; ");
 
@@ -338,7 +343,7 @@ function DoctorPortalContent() {
   const isReadyToReview =
     hasProblem &&
     hasAllTabletNames &&
-    tabletGroups.every((g) => g.schedule.length > 0);
+    tabletGroups.every((g) => g.frequency === "SOS" || g.schedule.length > 0);
 
   const handleReviewClick = () => {
     if (!hasProblem) {
@@ -396,14 +401,18 @@ function DoctorPortalContent() {
           label: g.tabletName?.trim() || g.label,
           medicine_id: g.medicineId || null,
           tablets_per_dose: g.tabletsPerDose,
-          total_doses: g.totalDoses,
-          schedule: g.schedule.map((slot, idx) => ({
-            slot: slot.slot,
-            scheduled_at: `${slot.dateStr}T${slot.timeStr}:00.000+05:30`,
-            meal_relation: slot.mealRelation,
-            tablets: g.tabletsPerDose,
-            dose_number: idx + 1,
-          })),
+          frequency: g.frequency,
+          total_doses: g.frequency === "SOS" ? 1 : g.totalDoses,
+          schedule:
+            g.frequency === "SOS"
+              ? []
+              : g.schedule.map((slot, idx) => ({
+                  slot: slot.slot,
+                  scheduled_at: `${slot.dateStr}T${slot.timeStr}:00.000+05:30`,
+                  meal_relation: slot.mealRelation,
+                  tablets: g.tabletsPerDose,
+                  dose_number: idx + 1,
+                })),
         })),
       };
 

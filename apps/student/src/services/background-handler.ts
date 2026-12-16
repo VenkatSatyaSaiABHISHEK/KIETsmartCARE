@@ -25,7 +25,7 @@ export function registerBackgroundServices() {
       const doseIds = doseIdsStr.split(',').filter(Boolean);
 
       if (type === EventType.ACTION_PRESS) {
-        if (pressActionId === 'mark_taken') {
+        if (pressActionId === 'mark_taken' || pressActionId === 'taken') {
           try {
             await notifee.stopForegroundService();
             if (notification?.id) await notifee.cancelNotification(notification.id);

@@ -93,6 +93,10 @@ export function AlarmTakeoverModal({
     return [];
   }, [allDueDoses, dose]);
 
+  const allGroupedIds = useMemo(() => {
+    return groupedDoses.map((d) => d.id);
+  }, [groupedDoses]);
+
   if (!visible || !dose) return null;
 
   // Extract First Name from Student Profile
@@ -125,10 +129,6 @@ export function AlarmTakeoverModal({
       } catch {}
     }
   };
-
-  const allGroupedIds = useMemo(() => {
-    return groupedDoses.map((d) => d.id);
-  }, [groupedDoses]);
 
   // Play Recorded Sequence (~1.4s total, auto-dismiss, no Done / Undo)
   const triggerRecordedSequence = (status: 'taken' | 'taken_late', lateMins = 0) => {

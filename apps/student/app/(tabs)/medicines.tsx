@@ -119,7 +119,8 @@ export default function MedicinesScreen() {
                           <View style={styles.medMeta}>
                             <Text style={styles.medItemName}>{m.name}</Text>
                             <Text style={styles.medItemDosage}>
-                              {m.dose} &bull; {m.meal_relation === 'after' ? 'After food' : 'Before food'} &bull; {m.duration_days} days
+                              {m.dose} &bull; {m.meal_relation === 'after' ? 'After food' : 'Before food'}
+                              {!(m.is_sos || m.dose?.toUpperCase().includes('SOS')) ? ` \u2022 ${m.duration_days} days` : ''}
                             </Text>
                           </View>
                         </View>

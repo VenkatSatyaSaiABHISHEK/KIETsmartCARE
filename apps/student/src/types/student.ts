@@ -61,6 +61,7 @@ export interface PrescriptionRecord {
     meal_relation: 'before' | 'after';
     meal_slot: string;
     duration_days: number;
+    is_sos?: boolean;
   }[];
 }
 

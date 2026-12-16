@@ -1,8 +1,23 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { searchMedicines, MedicineItem } from "@/lib/doctor/medicine-search";
 
 export type ClinicalSlot = "morning" | "afternoon" | "evening" | "night";
+export type DoseFrequency = "OD" | "BID" | "TID" | "QID" | "SOS";
+
+export const FREQUENCY_OPTIONS: {
+  code: DoseFrequency;
+  label: string;
+  sublabel: string;
+  dosesPerDay: number;
+}[] = [
+  { code: "OD", label: "OD", sublabel: "Once a day", dosesPerDay: 1 },
+  { code: "BID", label: "BID", sublabel: "Twice a day", dosesPerDay: 2 },
+  { code: "TID", label: "TID", sublabel: "3 times a day", dosesPerDay: 3 },
+  { code: "QID", label: "QID", sublabel: "4 times a day", dosesPerDay: 4 },
+  { code: "SOS", label: "SOS", sublabel: "In need", dosesPerDay: 0 },
+];
 
 export interface ScheduledDoseItem {
   id: string;
@@ -20,7 +35,8 @@ export interface TabletGroupState {
   tabletName: string; // Entered medicine name
   medicineId?: string | null;
   tabletsPerDose: number; // Default 1
-  totalDoses: number; // 1-7
+  frequency: DoseFrequency; // OD, BID, TID, QID, SOS
+  totalDoses: number; // 0 for SOS, 1-4 for scheduled
   schedule: ScheduledDoseItem[];
 }
 
@@ -74,6 +90,41 @@ export function TabletPrescriptionForm({
     doseIndex: number;
   } | null>(null);
 
+  // Medicine catalog & fast similarity search dropdown state
+  const [medicineCatalog, setMedicineCatalog] = useState<MedicineItem[]>([]);
+  const [activeSearchGroupIdx, setActiveSearchGroupIdx] = useState<number | null>(null);
+  const [highlightedResultIdx, setHighlightedResultIdx] = useState<number>(0);
+  const [justSelectedGroupIdx, setJustSelectedGroupIdx] = useState<number | null>(null);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    fetch("/api/doctor/medicines", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (mounted && data && Array.isArray(data.medicines)) {
+          setMedicineCatalog(data.medicines);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setActiveSearchGroupIdx(null);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const handleTabletNameChange = (groupIndex: number, name: string) => {
     const group = tabletGroups[groupIndex];
     onUpdateTabletGroup(groupIndex, {
@@ -81,6 +132,22 @@ export function TabletPrescriptionForm({
       tabletName: name,
       medicineId: null,
     });
+    setActiveSearchGroupIdx(name.trim().length > 0 ? groupIndex : null);
+    setHighlightedResultIdx(0);
+  };
+
+  const handleSelectMedicine = (groupIndex: number, med: MedicineItem) => {
+    const group = tabletGroups[groupIndex];
+    onUpdateTabletGroup(groupIndex, {
+      ...group,
+      tabletName: med.name,
+      medicineId: med.id,
+    });
+    setActiveSearchGroupIdx(null);
+    setJustSelectedGroupIdx(groupIndex);
+    setTimeout(() => {
+      setJustSelectedGroupIdx((prev) => (prev === groupIndex ? null : prev));
+    }, 1600);
   };
 
   // Helper to calculate initial sequential doses
@@ -179,14 +246,21 @@ export function TabletPrescriptionForm({
     });
   };
 
-  const handleTotalDosesChange = (groupIndex: number, val: number) => {
+  const handleFrequencyChange = (groupIndex: number, freq: DoseFrequency) => {
     const group = tabletGroups[groupIndex];
-    const newSchedule = generateDoses(val, group.schedule[0]?.mealRelation || "after");
+    const option = FREQUENCY_OPTIONS.find((f) => f.code === freq);
+    const count = option ? option.dosesPerDay : 1;
+    const newSchedule =
+      freq === "SOS"
+        ? []
+        : generateDoses(count, group.schedule[0]?.mealRelation || "after");
     onUpdateTabletGroup(groupIndex, {
       ...group,
-      totalDoses: val,
+      frequency: freq,
+      totalDoses: count,
       schedule: newSchedule,
     });
+    setActivePopover(null);
   };
 
   const handleUpdateDoseItem = (
@@ -301,9 +375,12 @@ export function TabletPrescriptionForm({
               isMissingName ? "border-rose-400 ring-1 ring-rose-200" : "border-black/[0.06]"
             }`}
           >
-            {/* Header: Plain Tablet Name Input + Optional Remove */}
+            {/* Header: Plain Tablet Name Input with Fast Similarity Search + Optional Remove */}
             <div className="flex items-start justify-between gap-3">
-              <div className="flex-1 max-w-[420px]">
+              <div
+                className="flex-1 max-w-[460px] relative"
+                ref={activeSearchGroupIdx === groupIdx ? searchContainerRef : undefined}
+              >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <label className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
                     TABLET NAME
@@ -314,17 +391,96 @@ export function TabletPrescriptionForm({
                     </span>
                   )}
                 </div>
-                <input
-                  type="text"
-                  placeholder="Enter tablet name"
-                  value={group.tabletName}
-                  onChange={(e) => handleTabletNameChange(groupIdx, e.target.value)}
-                  className={`w-full h-10 px-3.5 text-[14px] font-medium border rounded-[8px] bg-neutral-50/50 text-[#0F1B33] placeholder-[#9CA3AF] focus:outline-none focus:bg-white transition-colors ${
-                    isMissingName
-                      ? "border-rose-400 focus:border-rose-500"
-                      : "border-[#E5E7EB] focus:border-[#1D4ED8]"
-                  }`}
-                />
+                {(() => {
+                  const searchOut =
+                    activeSearchGroupIdx === groupIdx && group.tabletName.trim().length > 0
+                      ? searchMedicines(medicineCatalog, group.tabletName, 14)
+                      : { results: [], totalMatches: 0 };
+
+                  return (
+                    <>
+                      <input
+                        type="text"
+                        placeholder="Type tablet name to search (e.g. STU, PARA)..."
+                        value={group.tabletName}
+                        onFocus={() => {
+                          if (group.tabletName.trim().length > 0 && !group.medicineId) {
+                            setActiveSearchGroupIdx(groupIdx);
+                          }
+                        }}
+                        onChange={(e) => handleTabletNameChange(groupIdx, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (activeSearchGroupIdx !== groupIdx || searchOut.results.length === 0) return;
+                          if (e.key === "ArrowDown") {
+                            e.preventDefault();
+                            setHighlightedResultIdx((prev) =>
+                              Math.min(searchOut.results.length - 1, prev + 1)
+                            );
+                          } else if (e.key === "ArrowUp") {
+                            e.preventDefault();
+                            setHighlightedResultIdx((prev) => Math.max(0, prev - 1));
+                          } else if (e.key === "Enter") {
+                            e.preventDefault();
+                            const picked = searchOut.results[highlightedResultIdx]?.item;
+                            if (picked) handleSelectMedicine(groupIdx, picked);
+                          } else if (e.key === "Escape") {
+                            setActiveSearchGroupIdx(null);
+                          }
+                        }}
+                        className={`w-full h-10 px-3.5 text-[14px] font-medium border rounded-[8px] bg-neutral-50/50 text-[#0F1B33] placeholder-[#9CA3AF] focus:outline-none focus:bg-white transition-colors ${
+                          isMissingName
+                            ? "border-rose-400 focus:border-rose-500"
+                            : "border-[#E5E7EB] focus:border-[#1D4ED8]"
+                        }`}
+                      />
+
+                      {activeSearchGroupIdx === groupIdx && searchOut.results.length > 0 && (
+                        <div className="absolute left-0 right-0 top-[68px] z-50 rounded-xl border border-[#E5E7EB] bg-white shadow-xl overflow-hidden">
+                          <div className="px-3 py-1.5 bg-slate-50 border-b border-[#E5E7EB] flex items-center justify-between text-[11px] text-[#6B7280]">
+                            <span>
+                              {searchOut.totalMatches > searchOut.results.length
+                                ? `Showing top ${searchOut.results.length} of ${searchOut.totalMatches} matching tablets`
+                                : `${searchOut.totalMatches} matching tablet${searchOut.totalMatches === 1 ? "" : "s"}`}
+                            </span>
+                            <span className="font-medium text-[#1D4ED8]">Tap to select</span>
+                          </div>
+                          <div className="max-h-60 overflow-y-auto divide-y divide-black/[0.04]">
+                            {searchOut.results.map((res, rIdx) => {
+                              const isHighlighted = rIdx === highlightedResultIdx;
+                              return (
+                                <button
+                                  key={res.item.id}
+                                  type="button"
+                                  onMouseDown={(e) => {
+                                    e.preventDefault();
+                                    handleSelectMedicine(groupIdx, res.item);
+                                  }}
+                                  className={`w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                    isHighlighted ? "bg-[#F0F7FF]" : "hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <span className="text-[13px] font-semibold text-[#0F1B33] truncate">
+                                    {res.item.name}
+                                  </span>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-neutral-100 text-[#6B7280]">
+                                      {res.item.default_form || "tablet"}
+                                    </span>
+                                    {res.matchType === "fuzzy" && (
+                                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-[#1D4ED8] font-medium">
+                                        similar
+                                      </span>
+                                    )}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               {groupIdx > 0 && (
@@ -338,33 +494,61 @@ export function TabletPrescriptionForm({
               )}
             </div>
 
-            {/* DOSES (1 to 7) */}
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-2">
-                DOSES
+            {/* FREQUENCY (OD, BID, TID, QID, SOS) */}
+            <div
+              className={`rounded-xl transition-all ${
+                justSelectedGroupIdx === groupIdx
+                  ? "ring-2 ring-[#1D4ED8]/40 bg-[#F0F7FF]/50 p-2 -m-2"
+                  : ""
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+                  DOSAGE FREQUENCY
+                </div>
+                {justSelectedGroupIdx === groupIdx && (
+                  <span className="text-[11px] font-semibold text-[#1D4ED8]">
+                    Select dose frequency &rarr;
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {[1, 2, 3, 4, 5, 6, 7].map((num) => {
-                  const isSel = group.totalDoses === num;
+                {FREQUENCY_OPTIONS.map((opt) => {
+                  const isSel = group.frequency === opt.code;
                   return (
                     <button
-                      key={num}
+                      key={opt.code}
                       type="button"
-                      onClick={() => handleTotalDosesChange(groupIdx, num)}
-                      className={`w-11 h-11 rounded-[6px] text-[15px] font-medium transition-colors cursor-pointer border ${
+                      onClick={() => handleFrequencyChange(groupIdx, opt.code)}
+                      className={`h-11 px-3.5 rounded-[8px] transition-colors cursor-pointer border flex flex-col items-center justify-center min-w-[76px] ${
                         isSel
                           ? "bg-[#1D4ED8] text-white border-[#1D4ED8]"
                           : "bg-white text-[#0F1B33] border-[#E5E7EB] hover:bg-slate-50"
                       }`}
                     >
-                      {num}
+                      <span className="text-[14px] font-semibold leading-tight">
+                        {opt.label}
+                      </span>
+                      <span
+                        className={`text-[10px] leading-tight mt-0.5 ${
+                          isSel ? "text-blue-100" : "text-[#6B7280]"
+                        }`}
+                      >
+                        {opt.sublabel}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* SCHEDULE STRIP */}
+            {/* SCHEDULE STRIP (hidden for SOS) */}
+            {group.frequency === "SOS" ? (
+              <div className="rounded-lg border border-[#E5E7EB] bg-neutral-50/70 px-3.5 py-2.5 text-[12px] text-[#4B5563]">
+                <span className="font-semibold text-[#0F1B33]">SOS (In need):</span>{" "}
+                No scheduled alarms or red-light reminders. Shown on the student&apos;s phone as an as-needed tablet.
+              </div>
+            ) : (
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280] mb-2">
                 SCHEDULE
@@ -514,6 +698,7 @@ export function TabletPrescriptionForm({
                 })}
               </div>
             </div>
+            )}
           </div>
           );
         })}
