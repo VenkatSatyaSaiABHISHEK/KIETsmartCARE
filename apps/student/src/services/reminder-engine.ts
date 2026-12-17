@@ -21,15 +21,15 @@ if (Platform.OS !== 'web') {
 }
 
 // Android channel configuration for Version 1 medicine reminders
-export const ANDROID_CHANNEL_ID = 'kiet_medicine_reminders_v1';
-export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_medicine_reminders_v1';
+export const ANDROID_CHANNEL_ID = 'kiet_medicine_reminders_v2';
+export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_medicine_reminders_v2';
 export const DOSE_NOTIFICATION_CATEGORY = 'DOSE_REMINDER_ACTIONS';
 
 export class ReminderEngine {
   private static isInitialized = false;
 
   /**
-   * Initialize notification channels with standard notification sound and Taken/Not Taken actions
+   * Initialize notification channels with 5s chime sound, distinct double-pulse vibration, and Taken/Not Taken actions
    */
   static async init(): Promise<boolean> {
     if (this.isInitialized) return true;
@@ -41,14 +41,14 @@ export class ReminderEngine {
 
     try {
       if (Platform.OS === 'android') {
-        // Configure standard high-importance reminder channel with default notification sound
+        // Configure high-importance reminder channel with built-in short chime & double-pulse vibration
         await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
           name: 'KIET Medicine Reminders',
-          description: 'Scheduled medicine reminder notifications with Taken / Not Taken actions',
+          description: 'Scheduled medicine reminder notifications with chime and Taken / Not Taken actions',
           importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 300, 200, 300],
+          vibrationPattern: [0, 400, 200, 400, 200, 400],
           lightColor: '#0284C7',
-          sound: 'default',
+          sound: 'chime_reminder',
           lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
           enableVibrate: true,
           showBadge: true,
@@ -63,9 +63,9 @@ export class ReminderEngine {
               id: NOTIFEE_FULLSCREEN_CHANNEL_ID,
               name: 'KIET Medicine Reminders',
               importance: AndroidImportance.HIGH,
-              sound: 'default',
+              sound: 'chime_reminder',
               vibration: true,
-              vibrationPattern: [0, 300, 200, 300],
+              vibrationPattern: [0, 400, 200, 400, 200, 400],
             });
           }
         } catch {}
@@ -211,14 +211,16 @@ export class ReminderEngine {
         .map((d) => `${d.medicine_name || 'Tablet'} (${d.tablets ? `${d.tablets} tablets` : d.dose || '1 tablet'})`)
         .join(', ');
 
-      const notificationTitle = `${firstName}, time for your medicine`;
-      const notificationBody = `${group.relationStr} ${group.mealStr}: ${medListStr}`;
+      const notificationTitle = `Medicine Time • ${group.relationStr} ${group.mealStr}`;
+      const notificationBody = `${medListStr} — Tap Taken or Not Taken`;
 
       const primaryDoseId = group.doses[0].id;
       const allDoseIds = group.doses.map((d) => d.id);
       const uniqueNotifId = `kiet_dose_${group.triggerDate.getTime()}`;
+      const followupNotifId = `kiet_followup_${group.triggerDate.getTime()}`;
+      const followupDate = new Date(group.triggerDate.getTime() + 15 * 60 * 1000);
 
-      // 1. Android Native Full-Screen Intent via Notifee (wakes screen & displays full UI over lock screen)
+      // 1. Android Native Notification via Notifee (single 5s chime, heads-up banner, double-pulse vibration)
       let scheduledViaNotifee = false;
       if (Platform.OS === 'android') {
         try {
@@ -232,6 +234,7 @@ export class ReminderEngine {
               data: {
                 doseId: primaryDoseId,
                 doseIds: allDoseIds.join(','),
+                followupId: followupNotifId,
                 medicine_name: medListStr,
                 dose: group.doses[0].dose || '1 tablet',
                 tablets: String(group.doses[0].tablets || 1),
@@ -248,7 +251,8 @@ export class ReminderEngine {
                 channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
                 importance: AndroidImportance.HIGH,
                 category: AndroidCategory.REMINDER,
-                sound: 'default',
+                sound: 'chime_reminder',
+                vibrationPattern: [0, 400, 200, 400, 200, 400],
                 pressAction: {
                   id: 'default',
                 },
@@ -278,11 +282,36 @@ export class ReminderEngine {
                 },
               }
             );
+
+            // Schedule one gentle follow-up reminder 15 minutes later (cancelled automatically if answered/dismissed)
+            await notifee.createTriggerNotification(
+              {
+                id: followupNotifId,
+                title: `Gentle Reminder • ${group.relationStr} ${group.mealStr}`,
+                body: `Still pending: ${medListStr} — Tap Taken or Not Taken`,
+                data: {
+                  ...notifPayload.data,
+                  type: 'FOLLOWUP_REMINDER',
+                },
+                android: {
+                  ...notifPayload.android,
+                },
+              },
+              {
+                type: TriggerType.TIMESTAMP,
+                timestamp: followupDate.getTime(),
+                alarmManager: {
+                  type: AlarmType.SET_AND_ALLOW_WHILE_IDLE,
+                  allowWhileIdle: true,
+                },
+              }
+            );
+
             scheduledViaNotifee = true;
             scheduledCount += group.doses.length;
           }
         } catch (notifErr) {
-          console.warn('[REMINDER ENGINE] Full-screen intent scheduling note:', notifErr);
+          console.warn('[REMINDER ENGINE] Reminder scheduling note:', notifErr);
         }
       }
 
@@ -294,15 +323,16 @@ export class ReminderEngine {
           content: {
             title: notificationTitle,
             body: notificationBody,
-            sound: 'default',
+            sound: 'chime_reminder',
             categoryIdentifier: DOSE_NOTIFICATION_CATEGORY,
             data: {
               doseId: primaryDoseId,
               doseIds: allDoseIds,
+              followupId: followupNotifId,
               type: 'PRIMARY_REMINDER',
             },
             priority: Notifications.AndroidNotificationPriority.HIGH,
-            vibrate: [0, 300, 200, 300],
+            vibrate: [0, 400, 200, 400, 200, 400],
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -310,6 +340,29 @@ export class ReminderEngine {
             channelId: ANDROID_CHANNEL_ID,
           },
         });
+
+        await Notifications.scheduleNotificationAsync({
+          identifier: followupNotifId,
+          content: {
+            title: `Gentle Reminder • ${group.relationStr} ${group.mealStr}`,
+            body: `Still pending: ${medListStr} — Tap Taken or Not Taken`,
+            sound: 'chime_reminder',
+            categoryIdentifier: DOSE_NOTIFICATION_CATEGORY,
+            data: {
+              doseId: primaryDoseId,
+              doseIds: allDoseIds,
+              type: 'FOLLOWUP_REMINDER',
+            },
+            priority: Notifications.AndroidNotificationPriority.HIGH,
+            vibrate: [0, 400, 200, 400, 200, 400],
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: followupDate,
+            channelId: ANDROID_CHANNEL_ID,
+          },
+        });
+
         scheduledCount += group.doses.length;
       } catch (err) {
         console.warn('Failed scheduling grouped notification:', err);

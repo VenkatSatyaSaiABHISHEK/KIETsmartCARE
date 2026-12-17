@@ -23,32 +23,43 @@ export function registerBackgroundServices() {
       const data = notification?.data || {};
       const doseIdsStr = (data.doseIds as string) || (data.doseId as string) || '';
       const doseIds = doseIdsStr.split(',').filter(Boolean);
+      const followupId = typeof data.followupId === 'string' ? data.followupId : '';
+      const isDoseReminder =
+        data.type === 'PRIMARY_REMINDER' || data.type === 'FOLLOWUP_REMINDER';
+
+      const cancelFollowup = async () => {
+        if (followupId) {
+          try {
+            await notifee.cancelNotification(followupId);
+          } catch {}
+        }
+      };
+
+      // Swiping / removing the notification from the tray automatically marks it as Taken
+      if (type === EventType.DISMISSED && isDoseReminder && doseIds.length > 0) {
+        await cancelFollowup();
+        for (const id of doseIds) {
+          await ReminderEngine.recordDoseResponse(id, 'taken');
+          StudentApi.submitDoseAnswer(id, 'taken').catch(() => {});
+        }
+        return;
+      }
 
       if (type === EventType.ACTION_PRESS) {
         if (pressActionId === 'mark_taken' || pressActionId === 'taken') {
           try {
-            await notifee.stopForegroundService();
             if (notification?.id) await notifee.cancelNotification(notification.id);
-            await notifee.cancelNotification('kiet_active_alarm_urgent');
+            await cancelFollowup();
           } catch {}
 
           for (const id of doseIds) {
             await ReminderEngine.recordDoseResponse(id, 'taken');
             StudentApi.submitDoseAnswer(id, 'taken').catch(() => {});
           }
-        } else if (pressActionId === 'snooze') {
-          try {
-            await notifee.stopForegroundService();
-            if (notification?.id) await notifee.cancelNotification(notification.id);
-            await notifee.cancelNotification('kiet_active_alarm_urgent');
-          } catch {}
-
-          await ReminderEngine.scheduleSnooze(doseIds, 5);
         } else if (pressActionId === 'not_taken') {
           try {
-            await notifee.stopForegroundService();
             if (notification?.id) await notifee.cancelNotification(notification.id);
-            await notifee.cancelNotification('kiet_active_alarm_urgent');
+            await cancelFollowup();
           } catch {}
 
           for (const id of doseIds) {

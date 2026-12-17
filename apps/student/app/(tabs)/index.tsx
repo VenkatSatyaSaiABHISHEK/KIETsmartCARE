@@ -160,9 +160,50 @@ export default function StudentHomeScreen() {
       }
     });
 
+    let unsubNotifee: (() => void) | null = null;
+    if (Platform.OS === 'android') {
+      try {
+        const notifee = require('@notifee/react-native').default;
+        const { EventType } = require('@notifee/react-native');
+        if (notifee) {
+          unsubNotifee = notifee.onForegroundEvent(({ type, detail }: any) => {
+            const { notification, pressAction } = detail || {};
+            const data = notification?.data || {};
+            const isDoseReminder =
+              data.type === 'PRIMARY_REMINDER' || data.type === 'FOLLOWUP_REMINDER';
+            if (!isDoseReminder) return;
+
+            const doseId =
+              (typeof data.doseId === 'string' && data.doseId) ||
+              (typeof data.doseIds === 'string' ? data.doseIds.split(',')[0] : '');
+            if (!doseId) return;
+
+            if (type === EventType.DISMISSED) {
+              if (data.followupId) {
+                notifee.cancelNotification(data.followupId).catch(() => {});
+              }
+              handleAnswerDose(doseId, 'taken');
+            } else if (type === EventType.ACTION_PRESS) {
+              const actionId = pressAction?.id;
+              if (actionId === 'mark_taken' || actionId === 'taken') {
+                if (notification?.id) notifee.cancelNotification(notification.id).catch(() => {});
+                if (data.followupId) notifee.cancelNotification(data.followupId).catch(() => {});
+                handleAnswerDose(doseId, 'taken');
+              } else if (actionId === 'not_taken') {
+                if (notification?.id) notifee.cancelNotification(notification.id).catch(() => {});
+                if (data.followupId) notifee.cancelNotification(data.followupId).catch(() => {});
+                handleAnswerDose(doseId, 'not_taken');
+              }
+            }
+          });
+        }
+      } catch {}
+    }
+
     return () => {
       clearInterval(pollInterval);
       subNotif.remove();
+      if (unsubNotifee) unsubNotifee();
     };
   }, []);
 
@@ -224,6 +265,17 @@ export default function StudentHomeScreen() {
     await Promise.all(
       dosesToRecord.map((d) => ReminderEngine.recordDoseResponse(d.id, status))
     );
+
+    // Cancel any scheduled 15-min follow-up notification for this dose slot
+    if (Platform.OS === 'android' && targetDose?.scheduled_at) {
+      try {
+        const notifee = require('@notifee/react-native').default;
+        const ts = new Date(targetDose.scheduled_at).getTime();
+        if (notifee && !isNaN(ts)) {
+          await notifee.cancelNotification(`kiet_followup_${ts}`).catch(() => {});
+        }
+      } catch {}
+    }
 
     await loadStudentData(true);
   };
