@@ -104,7 +104,7 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <PeekingDoctorBanner height={155} />
+      <PeekingDoctorBanner height={132} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.flex}
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'flex-start',
     paddingHorizontal: 24,
-    paddingTop: 4,
+    paddingTop: 0,
     paddingBottom: 32,
     maxWidth: 460,
     width: '100%',
