@@ -13,7 +13,7 @@ interface PeekingDoctorBannerProps {
  * Peeking Doctor Lottie Animation at the top border of the screen,
  * matching the KIET Health Care web landing page.
  */
-export function PeekingDoctorBanner({ height = 104 }: PeekingDoctorBannerProps) {
+export function PeekingDoctorBanner({ height = 165 }: PeekingDoctorBannerProps) {
   if (Platform.OS === 'web') {
     return (
       <View style={[styles.container, { height }]} pointerEvents="none">
@@ -21,7 +21,7 @@ export function PeekingDoctorBanner({ height = 104 }: PeekingDoctorBannerProps) 
           {/* @ts-ignore web iframe fallback */}
           <iframe
             src={LOTTIE_EMBED_URL}
-            style={{ width: 220, height: 220, border: 'none', background: 'transparent' }}
+            style={{ width: 380, height: 380, border: 'none', background: 'transparent' }}
             title="Campus Doctor"
           />
         </View>
@@ -47,11 +47,11 @@ export function PeekingDoctorBanner({ height = 104 }: PeekingDoctorBannerProps) 
             justify-content: center;
           }
           iframe {
-            width: 240px;
-            height: 240px;
+            width: 380px;
+            height: 380px;
             border: 0;
             background: transparent;
-            transform: rotate(180deg) translateY(38px);
+            transform: rotate(180deg) translateY(72px);
           }
         </style>
       </head>
@@ -65,7 +65,7 @@ export function PeekingDoctorBanner({ height = 104 }: PeekingDoctorBannerProps) 
     <View style={[styles.container, { height }]} pointerEvents="none">
       <WebView
         source={{ html }}
-        style={styles.webview}
+        style={[styles.webview, { height: height + 30 }]}
         scrollEnabled={false}
         bounces={false}
         showsVerticalScrollIndicator={false}
@@ -88,11 +88,11 @@ const styles = StyleSheet.create({
   },
   rotatedBox: {
     transform: [{ rotate: '180deg' }],
-    marginTop: -96,
+    marginTop: -175,
   },
   webview: {
-    width: 240,
-    height: 130,
+    width: 380,
+    height: 195,
     backgroundColor: 'transparent',
   },
 });

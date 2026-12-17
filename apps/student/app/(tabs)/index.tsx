@@ -18,7 +18,6 @@ import { NextDoseCard } from '../../src/components/NextDoseCard';
 import { RecoveryCard } from '../../src/components/RecoveryCard';
 import { TodayTimeline } from '../../src/components/TodayTimeline';
 import { HomeSkeletonLoader } from '../../src/components/SkeletonLoader';
-import { PeekingDoctorBanner } from '../../src/components/PeekingDoctorBanner';
 import { StudentApi } from '../../src/services/student-api';
 import { ReminderEngine } from '../../src/services/reminder-engine';
 import {
@@ -328,7 +327,6 @@ export default function StudentHomeScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
         }
       >
-        <PeekingDoctorBanner height={86} />
         {isLoading ? (
           <HomeSkeletonLoader />
         ) : (

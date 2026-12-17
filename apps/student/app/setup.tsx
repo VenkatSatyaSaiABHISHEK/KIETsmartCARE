@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Bell, CheckCircle2, Clock, ArrowRight } from 'lucide-react-native';
+import { PeekingDoctorBanner } from '../src/components/PeekingDoctorBanner';
 import { ReminderEngine } from '../src/services/reminder-engine';
 import { StudentApi, getApiBaseUrl } from '../src/services/student-api';
 import { AuthService } from '../src/services/auth';
@@ -112,6 +113,7 @@ export default function SetupScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <PeekingDoctorBanner height={150} />
       <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.brandTag}>REMINDER SETUP</Text>
         <Text style={styles.title}>Configure Medicine Reminders</Text>
