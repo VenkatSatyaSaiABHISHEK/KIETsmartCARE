@@ -18,6 +18,7 @@ import { NextDoseCard } from '../../src/components/NextDoseCard';
 import { RecoveryCard } from '../../src/components/RecoveryCard';
 import { TodayTimeline } from '../../src/components/TodayTimeline';
 import { HomeSkeletonLoader } from '../../src/components/SkeletonLoader';
+import { PeekingDoctorBanner } from '../../src/components/PeekingDoctorBanner';
 import { StudentApi } from '../../src/services/student-api';
 import { ReminderEngine } from '../../src/services/reminder-engine';
 import {
@@ -85,30 +86,47 @@ export default function StudentHomeScreen() {
 
   const loadStudentData = async (forceFresh = false) => {
     try {
-      const [prof, dList, rec, prescriptionsList] = await Promise.all([
-        StudentApi.getProfile(forceFresh).catch(() => null),
-        StudentApi.getDoses(forceFresh).catch(() => []),
-        StudentApi.getRecoveryInquiry().catch(() => null),
-        StudentApi.getPrescriptions(forceFresh).catch(() => []),
-      ]);
-      if (prof) setProfile(prof);
-      if (dList) {
-        setDoses(dList);
-        dosesRef.current = dList;
+      const bundle = await StudentApi.getDashboardBundle(forceFresh);
+      if (bundle.profile) setProfile(bundle.profile);
+      if (bundle.doses) {
+        setDoses(bundle.doses);
+        dosesRef.current = bundle.doses;
       }
-      setRecoveryInquiry(rec);
-      const activeSos = (prescriptionsList || [])
+      setRecoveryInquiry(bundle.recoveryInquiry);
+      const activeSos = (bundle.prescriptions || [])
         .filter((p) => p.is_active)
         .flatMap((p) => p.medicines || [])
         .filter((m) => m.is_sos || m.dose?.toUpperCase().includes('SOS'));
       setSosMedicines(activeSos);
 
-      // Auto-schedule local notifications with Android system triggers immediately
-      if (dList && dList.length > 0 && prof) {
-        ReminderEngine.syncAndScheduleAll(dList, prof.meal_times, prof).catch(() => {});
+      if (bundle.doses && bundle.doses.length > 0 && bundle.profile) {
+        ReminderEngine.syncAndScheduleAll(bundle.doses, bundle.profile.meal_times, bundle.profile).catch(() => {});
       }
 
-      return { prof, dList };
+      // If served from cache on initial open, quietly refresh in background without blocking UI
+      if (bundle.fromCache && !forceFresh) {
+        setIsLoading(false);
+        StudentApi.getDashboardBundle(true)
+          .then((fresh) => {
+            if (fresh.profile) setProfile(fresh.profile);
+            if (fresh.doses) {
+              setDoses(fresh.doses);
+              dosesRef.current = fresh.doses;
+            }
+            setRecoveryInquiry(fresh.recoveryInquiry);
+            const freshSos = (fresh.prescriptions || [])
+              .filter((p) => p.is_active)
+              .flatMap((p) => p.medicines || [])
+              .filter((m) => m.is_sos || m.dose?.toUpperCase().includes('SOS'));
+            setSosMedicines(freshSos);
+            if (fresh.doses && fresh.doses.length > 0 && fresh.profile) {
+              ReminderEngine.syncAndScheduleAll(fresh.doses, fresh.profile.meal_times, fresh.profile).catch(() => {});
+            }
+          })
+          .catch(() => {});
+      }
+
+      return { prof: bundle.profile, dList: bundle.doses };
     } finally {
       setIsLoading(false);
     }
@@ -310,6 +328,7 @@ export default function StudentHomeScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
         }
       >
+        <PeekingDoctorBanner height={86} />
         {isLoading ? (
           <HomeSkeletonLoader />
         ) : (

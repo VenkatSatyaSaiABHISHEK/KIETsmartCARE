@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { KeyRound, ShieldCheck, ArrowRight } from 'lucide-react-native';
 import { AuthService } from '../src/services/auth';
+import { PeekingDoctorBanner } from '../src/components/PeekingDoctorBanner';
 import { enableAudioAndNotifications } from '../src/services/sound-player';
 
 export default function LoginScreen() {
@@ -62,7 +63,7 @@ export default function LoginScreen() {
         return;
       }
 
-      await enableAudioAndNotifications();
+      enableAudioAndNotifications().catch(() => {});
       router.replace('/setup');
     } catch {
       setErrorMessage('Could not connect to server. Please check your network.');
@@ -90,7 +91,7 @@ export default function LoginScreen() {
         return;
       }
       setSuccessMessage('Password updated!');
-      await enableAudioAndNotifications();
+      enableAudioAndNotifications().catch(() => {});
       setTimeout(() => {
         router.replace('/setup');
       }, 400);
@@ -103,6 +104,7 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
+      <PeekingDoctorBanner height={96} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.flex}

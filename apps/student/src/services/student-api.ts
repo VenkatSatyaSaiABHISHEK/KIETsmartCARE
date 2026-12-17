@@ -82,7 +82,138 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
   }
 }
 
+function getFallbackApiUrls(): string[] {
+  const primary = getApiBaseUrl();
+  if (Platform.OS === 'web' && primary.includes('localhost')) {
+    return [primary, 'https://kiet-smart-care.vercel.app'];
+  }
+  return [primary];
+}
+
 export class StudentApi {
+  private static inFlightDashboard: Promise<any> | null = null;
+
+  /**
+   * Fetch entire dashboard bundle in ONE network call (with instant cache return)
+   */
+  static async getDashboardBundle(forceFresh: boolean = false): Promise<{
+    profile: StudentProfileData | null;
+    doses: DoseScheduleRecord[];
+    prescriptions: PrescriptionRecord[];
+    recoveryInquiry: RecoveryInquiry | null;
+    fromCache: boolean;
+  }> {
+    const session = await AuthService.getCurrentSession();
+    const studentId = session?.user_id;
+    const rollNumber = session?.roll_number;
+
+    if (!forceFresh && rollNumber) {
+      const [cProf, cDoses, cPresc, cRec] = await Promise.all([
+        getCached<StudentProfileData>('profile', rollNumber),
+        getCached<DoseScheduleRecord[]>('doses', rollNumber),
+        getCached<PrescriptionRecord[]>('prescriptions', rollNumber),
+        getCached<RecoveryInquiry | null>('recoveryInquiry', rollNumber),
+      ]);
+      if (cProf && cDoses !== null) {
+        return {
+          profile: cProf,
+          doses: cDoses || [],
+          prescriptions: cPresc || [],
+          recoveryInquiry: cRec || null,
+          fromCache: true,
+        };
+      }
+    }
+
+    const q = studentId
+      ? `studentId=${encodeURIComponent(studentId)}`
+      : `rollNumber=${encodeURIComponent(rollNumber || '')}`;
+
+    try {
+      if (!StudentApi.inFlightDashboard) {
+        StudentApi.inFlightDashboard = (async () => {
+          for (const url of getFallbackApiUrls()) {
+            try {
+              const res = await fetchWithTimeout(`${url}/api/student/dashboard?${q}`, {}, 5000);
+              if (res.ok) {
+                return await res.json();
+              }
+            } catch {}
+          }
+          return null;
+        })().finally(() => {
+          StudentApi.inFlightDashboard = null;
+        });
+      }
+
+      const json = await StudentApi.inFlightDashboard;
+      if (json?.success) {
+        const s = json.student;
+        const prof: StudentProfileData | null = s
+          ? {
+              id: s.id,
+              roll_number: s.roll_number,
+              full_name: s.full_name,
+              department: s.department || 'General',
+              year: s.year || 1,
+              hostel_status: 'Hosteler',
+              hostel_name: 'Campus Hostel',
+              room_number: '-',
+              allergies: s.allergies || [],
+              meal_times: s.meal_times || DEFAULT_MEAL_TIMES,
+              emergency_contact: s.emergency_contact || '+91-120-2983555',
+              language: 'en',
+            }
+          : null;
+        const dosesList: DoseScheduleRecord[] = Array.isArray(json.doses) ? json.doses : [];
+        const prescList: PrescriptionRecord[] = Array.isArray(json.prescriptions) ? json.prescriptions : [];
+        const histList: any[] = Array.isArray(json.history) ? json.history : [];
+        const rec: RecoveryInquiry | null = json.recovery_inquiry
+          ? {
+              id: json.recovery_inquiry.id,
+              visit_id: json.recovery_inquiry.visit_id,
+              problem_name: 'Recent Consultation Recovery',
+              due_date: 'Today',
+            }
+          : null;
+
+        if (rollNumber) {
+          await Promise.all([
+            prof ? setCached('profile', prof, rollNumber) : Promise.resolve(),
+            setCached('doses', dosesList, rollNumber),
+            setCached('prescriptions', prescList, rollNumber),
+            setCached('history', histList, rollNumber),
+            setCached('recoveryInquiry', rec, rollNumber),
+          ]);
+        }
+
+        return {
+          profile: prof,
+          doses: dosesList,
+          prescriptions: prescList,
+          recoveryInquiry: rec,
+          fromCache: false,
+        };
+      }
+    } catch {}
+
+    // Fallback to individual Supabase queries only if API failed
+    const [profile, doses, recoveryInquiry, prescriptions] = await Promise.all([
+      StudentApi.getProfile(true).catch(() => null),
+      StudentApi.getDoses(true).catch(() => []),
+      StudentApi.getRecoveryInquiry().catch(() => null),
+      StudentApi.getPrescriptions(true).catch(() => []),
+    ]);
+
+    return {
+      profile,
+      doses,
+      prescriptions,
+      recoveryInquiry,
+      fromCache: false,
+    };
+  }
+
   /**
    * Purge all local memory and disk caches (called on logout or student change)
    */
@@ -469,14 +600,12 @@ export class StudentApi {
   }
 
   private static async fetchFreshPrescriptions(studentId?: string, rollNumber?: string): Promise<PrescriptionRecord[]> {
-    const baseUrl = getApiBaseUrl();
-    const fallbackUrl = baseUrl.includes('localhost') ? 'https://kiet-smart-care.vercel.app' : 'http://localhost:3000';
     const q = studentId ? `studentId=${encodeURIComponent(studentId)}` : `rollNumber=${encodeURIComponent(rollNumber || '')}`;
 
     // 1. Try Backend API (Primary then Alternate)
-    for (const url of [baseUrl, fallbackUrl]) {
+    for (const url of getFallbackApiUrls()) {
       try {
-        const res = await fetchWithTimeout(`${url}/api/student/dashboard?${q}`, {}, 15000);
+        const res = await fetchWithTimeout(`${url}/api/student/dashboard?${q}`, {}, 5000);
         if (res.ok) {
           const json = await res.json();
           if (json.success && Array.isArray(json.prescriptions) && json.prescriptions.length > 0) {
@@ -583,14 +712,12 @@ export class StudentApi {
   }
 
   private static async fetchFreshHistory(studentId?: string, rollNumber?: string): Promise<any[]> {
-    const baseUrl = getApiBaseUrl();
-    const fallbackUrl = baseUrl.includes('localhost') ? 'https://kiet-smart-care.vercel.app' : 'http://localhost:3000';
     const q = studentId ? `studentId=${encodeURIComponent(studentId)}` : `rollNumber=${encodeURIComponent(rollNumber || '')}`;
 
     // 1. Try Backend API (Primary then Alternate)
-    for (const url of [baseUrl, fallbackUrl]) {
+    for (const url of getFallbackApiUrls()) {
       try {
-        const res = await fetchWithTimeout(`${url}/api/student/dashboard?${q}`, {}, 15000);
+        const res = await fetchWithTimeout(`${url}/api/student/dashboard?${q}`, {}, 5000);
         if (res.ok) {
           const json = await res.json();
           if (json.success && Array.isArray(json.history) && json.history.length > 0) {

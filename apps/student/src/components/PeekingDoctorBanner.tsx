@@ -1,0 +1,98 @@
+import React from 'react';
+import { StyleSheet, View, Platform } from 'react-native';
+import { WebView } from 'react-native-webview';
+
+const LOTTIE_EMBED_URL =
+  'https://lottie.host/embed/e04eb132-ffdf-4d3a-af62-9c3fa0d475a8/aJztvBSfdA.json';
+
+interface PeekingDoctorBannerProps {
+  height?: number;
+}
+
+/**
+ * Peeking Doctor Lottie Animation at the top border of the screen,
+ * matching the KIET Health Care web landing page.
+ */
+export function PeekingDoctorBanner({ height = 104 }: PeekingDoctorBannerProps) {
+  if (Platform.OS === 'web') {
+    return (
+      <View style={[styles.container, { height }]} pointerEvents="none">
+        <View style={styles.rotatedBox}>
+          {/* @ts-ignore web iframe fallback */}
+          <iframe
+            src={LOTTIE_EMBED_URL}
+            style={{ width: 220, height: 220, border: 'none', background: 'transparent' }}
+            title="Campus Doctor"
+          />
+        </View>
+      </View>
+    );
+  }
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+        <style>
+          html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          iframe {
+            width: 240px;
+            height: 240px;
+            border: 0;
+            background: transparent;
+            transform: rotate(180deg) translateY(38px);
+          }
+        </style>
+      </head>
+      <body>
+        <iframe src="${LOTTIE_EMBED_URL}" allowtransparency="true"></iframe>
+      </body>
+    </html>
+  `;
+
+  return (
+    <View style={[styles.container, { height }]} pointerEvents="none">
+      <WebView
+        source={{ html }}
+        style={styles.webview}
+        scrollEnabled={false}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
+        originWhitelist={['*']}
+        javaScriptEnabled
+        domStorageEnabled
+        androidLayerType="hardware"
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    overflow: 'hidden',
+  },
+  rotatedBox: {
+    transform: [{ rotate: '180deg' }],
+    marginTop: -96,
+  },
+  webview: {
+    width: 240,
+    height: 130,
+    backgroundColor: 'transparent',
+  },
+});
