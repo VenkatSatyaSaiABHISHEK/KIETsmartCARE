@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -9,6 +9,7 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -29,6 +30,18 @@ export default function LoginScreen() {
   const [isFirstLoginChange, setIsFirstLoginChange] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEvent, () => setIsKeyboardVisible(true));
+    const subHide = Keyboard.addListener(hideEvent, () => setIsKeyboardVisible(false));
+    return () => {
+      subShow.remove();
+      subHide.remove();
+    };
+  }, []);
 
   const handleLogin = async () => {
     setErrorMessage(null);
@@ -52,13 +65,7 @@ export default function LoginScreen() {
         return;
       }
 
-      const enteredPassUpper = password.trim().toUpperCase();
-      const isInitialPass =
-        enteredPassUpper === cleanRoll ||
-        password === 'kiet123' ||
-        password === 'welcome';
-
-      if (result.session?.is_first_login || isInitialPass) {
+      if (result.session?.is_first_login) {
         setIsFirstLoginChange(true);
         return;
       }
@@ -104,13 +111,16 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <PeekingDoctorBanner height={132} />
+      {!isKeyboardVisible && <PeekingDoctorBanner height={132} />}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.flex}
       >
         <ScrollView
-          contentContainerStyle={styles.container}
+          contentContainerStyle={[
+            styles.container,
+            isKeyboardVisible && { paddingTop: 20 },
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>

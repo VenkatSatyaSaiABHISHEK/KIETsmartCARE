@@ -19,7 +19,7 @@ export async function OPTIONS() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { action, student_id, dose_id, status, notes, recovery_id, answer, meal_times } = body;
+    const { action, student_id, roll_number, new_password, dose_id, status, notes, recovery_id, answer, meal_times } = body;
 
     const supabase = createAdminClient();
 
@@ -153,6 +153,75 @@ export async function POST(req: NextRequest) {
       }
 
       return NextResponse.json({ success: true, meal_times: data }, { headers: CORS_HEADERS });
+    }
+
+    if (action === "change_password" && typeof new_password === "string" && new_password.length >= 6) {
+      let query = supabase.from("students").select("id, roll_number, name, user_id, profile_id");
+      if (student_id) {
+        query = query.eq("id", student_id);
+      } else if (roll_number) {
+        query = query.ilike("roll_number", String(roll_number).trim().toUpperCase());
+      } else {
+        return NextResponse.json({ error: "Missing student_id or roll_number" }, { status: 400, headers: CORS_HEADERS });
+      }
+
+      const { data: stu } = await query.maybeSingle();
+      if (!stu) {
+        return NextResponse.json({ error: "Student not found" }, { status: 404, headers: CORS_HEADERS });
+      }
+
+      const authId = stu.user_id || stu.profile_id;
+      const email = `${stu.roll_number.toLowerCase()}@students.kiet.local`;
+
+      if (authId) {
+        const { error: updErr } = await supabase.auth.admin.updateUserById(authId, {
+          password: new_password,
+          user_metadata: {
+            role: "student",
+            full_name: stu.name,
+            roll_number: stu.roll_number,
+            must_change_password: false,
+            password_set: true,
+          },
+        });
+        if (updErr) {
+          return NextResponse.json({ error: updErr.message }, { status: 500, headers: CORS_HEADERS });
+        }
+      } else {
+        const { data: created, error: createErr } = await supabase.auth.admin.createUser({
+          email,
+          password: new_password,
+          email_confirm: true,
+          user_metadata: {
+            role: "student",
+            full_name: stu.name,
+            roll_number: stu.roll_number,
+            must_change_password: false,
+            password_set: true,
+          },
+        });
+        if (createErr) {
+          // If auth user already exists by email, update it
+          const { data: listData } = await supabase.auth.admin.listUsers();
+          const match = listData?.users?.find((u) => u.email?.toLowerCase() === email);
+          if (!match) {
+            return NextResponse.json({ error: createErr.message }, { status: 500, headers: CORS_HEADERS });
+          }
+          await supabase.auth.admin.updateUserById(match.id, {
+            password: new_password,
+            user_metadata: {
+              ...match.user_metadata,
+              must_change_password: false,
+              password_set: true,
+            },
+          });
+          await supabase.from("students").update({ user_id: match.id }).eq("id", stu.id);
+        } else if (created?.user?.id) {
+          await supabase.from("students").update({ user_id: created.user.id }).eq("id", stu.id);
+        }
+      }
+
+      return NextResponse.json({ success: true }, { headers: CORS_HEADERS });
     }
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400, headers: CORS_HEADERS });

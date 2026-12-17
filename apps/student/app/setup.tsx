@@ -8,6 +8,7 @@ import {
   TextInput,
   Platform,
   ActivityIndicator,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -26,10 +27,19 @@ export default function SetupScreen() {
   const [lunch, setLunch] = useState('13:00');
   const [dinner, setDinner] = useState('20:00');
   const [isSaving, setIsSaving] = useState(false);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   useEffect(() => {
     checkPermissions();
     loadMealTimes();
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEvent, () => setIsKeyboardVisible(true));
+    const subHide = Keyboard.addListener(hideEvent, () => setIsKeyboardVisible(false));
+    return () => {
+      subShow.remove();
+      subHide.remove();
+    };
   }, []);
 
   const checkPermissions = async () => {
@@ -113,8 +123,8 @@ export default function SetupScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <PeekingDoctorBanner height={150} />
-      <ScrollView contentContainerStyle={styles.container}>
+      {!isKeyboardVisible && <PeekingDoctorBanner height={132} />}
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Text style={styles.brandTag}>REMINDER SETUP</Text>
         <Text style={styles.title}>Configure Medicine Reminders</Text>
         <Text style={styles.subtitle}>

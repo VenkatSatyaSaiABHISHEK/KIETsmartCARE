@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ export async function POST(req: NextRequest) {
         emergency_contact,
         photo_path,
         status,
+        user_id,
         profile_id,
         student_meal_times ( breakfast, lunch, dinner )
       `)
@@ -78,12 +80,47 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Determine initial login (if password is the Roll Number itself or initial seed)
+    // Check if student already set a custom password in Supabase Auth
     const enteredPass = typeof password === "string" ? password.trim() : "";
-    const isFirstLogin =
-      enteredPass.toUpperCase() === cleanRoll ||
-      enteredPass === "kiet123" ||
-      enteredPass === "welcome";
+    const authId = (student as any).user_id || student.profile_id;
+    let passwordAlreadySet = false;
+    let authEmail = `${cleanRoll.toLowerCase()}@students.kiet.local`;
+
+    if (authId) {
+      const { data: authData } = await supabase.auth.admin.getUserById(authId).catch(() => ({ data: null }));
+      const meta = authData?.user?.user_metadata || {};
+      if (authData?.user?.email) {
+        authEmail = authData.user.email;
+      }
+      if (meta.password_set === true || meta.must_change_password === false) {
+        passwordAlreadySet = true;
+      }
+    }
+
+    let isFirstLogin = false;
+    if (passwordAlreadySet) {
+      // Verify the student's custom password against Supabase Auth
+      const anonClient = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+      );
+      const { error: signInErr } = await anonClient.auth.signInWithPassword({
+        email: authEmail,
+        password: enteredPass,
+      });
+      if (signInErr) {
+        return NextResponse.json(
+          { success: false, error: "Incorrect password. Please enter the password you created." },
+          { status: 401, headers: CORS_HEADERS }
+        );
+      }
+      isFirstLogin = false;
+    } else {
+      isFirstLogin =
+        enteredPass.toUpperCase() === cleanRoll ||
+        enteredPass === "kiet123" ||
+        enteredPass === "welcome";
+    }
 
     const mealTimesData = (student as any).student_meal_times;
     const mealTimes = {

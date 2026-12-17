@@ -55,7 +55,11 @@ export class AuthService {
           if (res.ok && data.success && data.session) {
             const session: StudentSession = data.session;
             const isSetupVerified = await AsyncStorage.getItem(`KIET_SETUP_VERIFIED_${cleanRoll}`);
+            const isPasswordSetLocally = await AsyncStorage.getItem(`KIET_PASSWORD_SET_${cleanRoll}`);
             session.has_completed_setup = isSetupVerified === 'true';
+            if (isPasswordSetLocally === 'true') {
+              session.is_first_login = false;
+            }
 
             await setSecureSession(JSON.stringify(session));
 
@@ -167,23 +171,45 @@ export class AuthService {
       return { success: false, error: 'Password must be at least 6 characters long.' };
     }
 
-    try {
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-        data: { must_change_password: false },
-      });
+    const session = await this.getCurrentSession();
+    const baseUrl = getApiBaseUrl();
+    const fallbackUrl = baseUrl.includes('localhost') ? 'https://kiet-smart-care.vercel.app' : 'http://localhost:3000';
 
-      if (error) {
-        console.warn('Supabase password update error:', error.message);
-      }
-    } catch (e) {
-      console.warn('Supabase password update fallback:', e);
+    let updatedOnServer = false;
+    for (const url of [baseUrl, fallbackUrl]) {
+      try {
+        const res = await fetch(`${url}/api/student/action`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'change_password',
+            student_id: session?.user_id,
+            roll_number: session?.roll_number,
+            new_password: newPassword,
+          }),
+        });
+        if (res.ok) {
+          updatedOnServer = true;
+          break;
+        }
+      } catch {}
     }
 
-    const session = await this.getCurrentSession();
+    if (!updatedOnServer) {
+      try {
+        await supabase.auth.updateUser({
+          password: newPassword,
+          data: { must_change_password: false, password_set: true },
+        });
+      } catch {}
+    }
+
     if (session) {
       session.is_first_login = false;
       await setSecureSession(JSON.stringify(session));
+      if (session.roll_number) {
+        await AsyncStorage.setItem(`KIET_PASSWORD_SET_${session.roll_number.toUpperCase()}`, 'true');
+      }
     }
     return { success: true };
   }
