@@ -90,7 +90,7 @@ export function HomeSkeletonLoader() {
 
 export function ListSkeletonLoader({ count = 3 }: { count?: number }) {
   return (
-    <View style={styles.container}>
+    <View style={{ paddingTop: 4 }}>
       {Array.from({ length: count }).map((_, i) => (
         <View key={i} style={[styles.groupCard, { marginBottom: 14 }]}>
           <View style={styles.rowBetween}>

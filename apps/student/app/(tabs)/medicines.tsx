@@ -4,10 +4,10 @@ import {
   Text,
   View,
   ScrollView,
-  SafeAreaView,
   RefreshControl,
   ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Pill, Calendar, Clock, Stethoscope } from 'lucide-react-native';
 import { StudentApi } from '../../src/services/student-api';
@@ -160,8 +160,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 32,
   },
   header: {
     marginBottom: 16,
