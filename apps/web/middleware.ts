@@ -44,7 +44,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (pathname === '/' || pathname === '/login') {
+  if (
+    pathname === '/' ||
+    pathname === '/login' ||
+    pathname === '/privacy' ||
+    pathname === '/terms' ||
+    pathname === '/delete-account'
+  ) {
     return response;
   }
 

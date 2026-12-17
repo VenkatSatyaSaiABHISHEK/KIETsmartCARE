@@ -11,8 +11,10 @@ import {
   Linking,
   Alert,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import {
   User,
   Phone,
@@ -21,8 +23,13 @@ import {
   Check,
   Bell,
   ExternalLink,
+  FileText,
+  ShieldCheck,
+  Trash2,
+  X,
+  ChevronRight,
 } from 'lucide-react-native';
-import { StudentApi } from '../../src/services/student-api';
+import { StudentApi, getApiBaseUrl } from '../../src/services/student-api';
 import { AuthService } from '../../src/services/auth';
 import { StudentProfileData } from '../../src/types/student';
 import { ReminderEngine } from '../../src/services/reminder-engine';
@@ -36,6 +43,8 @@ export default function ProfileScreen() {
   const [dinner, setDinner] = useState('20:00');
   const [isSavingMeals, setIsSavingMeals] = useState(false);
   const [mealSaveSuccess, setMealSaveSuccess] = useState(false);
+  const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   const contacts = [
     { label: 'Campus Health Clinic', role: 'OPD Desk & Triage', phone: '+91-120-2983555' },
@@ -97,6 +106,46 @@ export default function ProfileScreen() {
         },
       },
     ]);
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete Account',
+      'This will permanently delete your student app account, meal preferences, and scheduled reminders. This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete Account',
+          style: 'destructive',
+          onPress: async () => {
+            setIsDeletingAccount(true);
+            try {
+              const res = await fetch(`${getApiBaseUrl()}/api/student/delete-account`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  student_id: profile?.id,
+                  roll_number: profile?.roll_number,
+                }),
+              });
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err?.error || 'Could not delete account.');
+              }
+              if (Platform.OS !== 'web') {
+                await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+              }
+              await AuthService.logout();
+              router.replace('/login');
+            } catch (e: any) {
+              Alert.alert('Error', e?.message || 'Failed to delete account. Please try again.');
+            } finally {
+              setIsDeletingAccount(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -307,7 +356,69 @@ export default function ProfileScreen() {
         </View>
 
         {/* =========================================================================
-            6. ACCOUNT ACTIONS & FOOTER
+            6. LEGAL & ACCOUNT
+        ========================================================================= */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionEyebrow}>LEGAL &amp; ACCOUNT</Text>
+          <Text style={styles.sectionSubtitle}>
+            Privacy disclosures, terms of use, and account management
+          </Text>
+        </View>
+
+        <View style={styles.cardContainer}>
+          <TouchableOpacity
+            style={[styles.privilegeRow, styles.borderDivider]}
+            onPress={() => setLegalModal('privacy')}
+            activeOpacity={0.7}
+          >
+            <View style={styles.privilegeIconBox}>
+              <ShieldCheck size={18} color="#0284C7" />
+            </View>
+            <View style={styles.privilegeInfoCol}>
+              <Text style={styles.privilegeTitle}>Privacy Policy</Text>
+              <Text style={styles.privilegeSub}>How your health and reminder data is protected</Text>
+            </View>
+            <ChevronRight size={18} color="#94A3B8" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.privilegeRow, styles.borderDivider]}
+            onPress={() => setLegalModal('terms')}
+            activeOpacity={0.7}
+          >
+            <View style={styles.privilegeIconBox}>
+              <FileText size={18} color="#0F172A" />
+            </View>
+            <View style={styles.privilegeInfoCol}>
+              <Text style={styles.privilegeTitle}>Terms &amp; Conditions</Text>
+              <Text style={styles.privilegeSub}>Institutional clinic usage &amp; medical disclaimer</Text>
+            </View>
+            <ChevronRight size={18} color="#94A3B8" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.privilegeRow}
+            onPress={handleDeleteAccount}
+            disabled={isDeletingAccount}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.privilegeIconBox, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
+              {isDeletingAccount ? (
+                <ActivityIndicator size="small" color="#DC2626" />
+              ) : (
+                <Trash2 size={18} color="#DC2626" />
+              )}
+            </View>
+            <View style={styles.privilegeInfoCol}>
+              <Text style={[styles.privilegeTitle, { color: '#DC2626' }]}>Delete Account</Text>
+              <Text style={styles.privilegeSub}>Permanently remove your account &amp; personal data</Text>
+            </View>
+            <ChevronRight size={18} color="#FCA5A5" />
+          </TouchableOpacity>
+        </View>
+
+        {/* =========================================================================
+            7. ACCOUNT ACTIONS & FOOTER
         ========================================================================= */}
         <View style={styles.footerContainer}>
           <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
@@ -320,6 +431,58 @@ export default function ProfileScreen() {
           </Text>
         </View>
       </ScrollView>
+
+      {/* In-App Legal Document Modal */}
+      <Modal
+        visible={legalModal !== null}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setLegalModal(null)}
+      >
+        <SafeAreaView style={styles.modalSafe}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>
+              {legalModal === 'privacy' ? 'Privacy Policy' : 'Terms & Conditions'}
+            </Text>
+            <TouchableOpacity onPress={() => setLegalModal(null)} style={styles.modalCloseBtn}>
+              <X size={20} color="#0F172A" />
+            </TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={styles.modalBody}>
+            {legalModal === 'privacy' ? (
+              <>
+                <Text style={styles.modalHeading}>1. Data Collected</Text>
+                <Text style={styles.modalText}>
+                  KIET Health Care collects your student name, roll number, branch, year, meal schedule, prescribed medicines from the Campus OPD Doctor, and dose confirmation responses (Taken, Taken Late, Not Taken).
+                </Text>
+                <Text style={styles.modalHeading}>2. How Data Is Used</Text>
+                <Text style={styles.modalText}>
+                  Your data is used exclusively to schedule medicine reminder notifications and support follow-up care by the Campus Health Clinic. Data is never sold or shared with advertisers or third parties.
+                </Text>
+                <Text style={styles.modalHeading}>3. Security &amp; Deletion</Text>
+                <Text style={styles.modalText}>
+                  All records are encrypted in transit and protected by Row Level Security. You can delete your account anytime from Profile &rarr; Delete Account.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.modalHeading}>1. Medical Disclaimer</Text>
+                <Text style={styles.modalText}>
+                  KIET Health Care is a medication reminder and clinic follow-up tool. It does not diagnose medical conditions or recommend medicines. Always follow your Campus OPD Doctor&apos;s instructions.
+                </Text>
+                <Text style={styles.modalHeading}>2. Missed Dose Safety</Text>
+                <Text style={styles.modalText}>
+                  Never double up on a missed dose. If you feel worse or experience side effects, contact the Campus OPD Doctor or Campus Medical Helpline immediately.
+                </Text>
+                <Text style={styles.modalHeading}>3. Notifications</Text>
+                <Text style={styles.modalText}>
+                  Dose reminders depend on device notification permissions. For emergencies, call the Campus Medical Helpline directly.
+                </Text>
+              </>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -804,5 +967,46 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#94A3B8',
     textAlign: 'center',
+  },
+  modalSafe: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  modalCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBody: {
+    padding: 20,
+    gap: 10,
+  },
+  modalHeading: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginTop: 10,
+  },
+  modalText: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: '#475569',
   },
 });
