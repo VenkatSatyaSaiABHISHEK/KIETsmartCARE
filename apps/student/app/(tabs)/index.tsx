@@ -10,7 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Volume2, Clock, LogOut, Pill } from 'lucide-react-native';
+import { Clock, LogOut, Pill } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { AuthService } from '../../src/services/auth';
@@ -18,15 +18,8 @@ import { NextDoseCard } from '../../src/components/NextDoseCard';
 import { RecoveryCard } from '../../src/components/RecoveryCard';
 import { TodayTimeline } from '../../src/components/TodayTimeline';
 import { HomeSkeletonLoader } from '../../src/components/SkeletonLoader';
-import { AlarmTakeoverModal } from '../../src/components/AlarmTakeoverModal';
 import { StudentApi } from '../../src/services/student-api';
 import { ReminderEngine } from '../../src/services/reminder-engine';
-import {
-  playAlarmChime,
-  startContinuousAlarm,
-  stopAlarm,
-  enableAudioAndNotifications,
-} from '../../src/services/sound-player';
 import {
   DoseScheduleRecord,
   PrescriptionRecord,
@@ -42,33 +35,16 @@ export default function StudentHomeScreen() {
   const [recoveryInquiry, setRecoveryInquiry] = useState<RecoveryInquiry | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [soundTested, setSoundTested] = useState(false);
   const [currentClockTime, setCurrentClockTime] = useState(new Date());
-  const [activeAlarmDose, setActiveAlarmDose] = useState<DoseScheduleRecord | null>(null);
 
-  // Track already sounded/answered doses to avoid repeat ringing or poll overwrite
-  const alarmedDoseIdsRef = useRef<Set<string>>(new Set());
+  // Track answered doses to avoid poll overwrite
   const answeredStatusRef = useRef<Map<string, 'taken' | 'taken_late' | 'not_taken'>>(new Map());
   const dosesRef = useRef<DoseScheduleRecord[]>([]);
 
-  // Ticking 1-second live clock for precision watch synchronization
+  // Ticking 1-second live clock for schedule countdown synchronization
   useEffect(() => {
     const clockTimer = setInterval(() => {
-      const nowDate = new Date();
-      setCurrentClockTime(nowDate);
-
-      // Check if next scheduled dose hit 00:00:00 (due now)
-      const curDoses = dosesRef.current;
-      for (const d of curDoses) {
-        if ((d.status === 'scheduled' || d.status === 'unconfirmed') && !alarmedDoseIdsRef.current.has(d.id)) {
-          if (isDoseDueNow(d)) {
-            alarmedDoseIdsRef.current.add(d.id);
-            setActiveAlarmDose(d);
-            startContinuousAlarm().catch(() => {});
-            break;
-          }
-        }
-      }
+      setCurrentClockTime(new Date());
     }, 1000);
     return () => clearInterval(clockTimer);
   }, []);
@@ -174,13 +150,13 @@ export default function StudentHomeScreen() {
         loadStudentData(true);
         return;
       }
+      const actionId = response?.actionIdentifier;
       const target =
         dosesRef.current.find((d) => d.id === data?.doseId) ||
         dosesRef.current.find((d) => d.status === 'scheduled' || d.status === 'unconfirmed') ||
         null;
-      if (target) {
-        setActiveAlarmDose(target);
-        startContinuousAlarm().catch(() => {});
+      if (target && (actionId === 'taken' || actionId === 'not_taken')) {
+        handleAnswerDose(target.id, actionId);
       }
     });
 
@@ -202,29 +178,7 @@ export default function StudentHomeScreen() {
     }
   };
 
-  const handleTestSound = async () => {
-    await enableAudioAndNotifications();
-    const previewDose: DoseScheduleRecord = nextDose || {
-      id: 'test_alarm_preview',
-      prescription_id: 'test',
-      medicine_name: 'Sample Medicine',
-      dose: '1 tablet',
-      tablets: 1,
-      time: liveWatchTimeStr,
-      scheduled_time: liveWatchTimeStr,
-      scheduled_at: new Date().toISOString(),
-      meal_slot: 'morning',
-      slot: 'morning',
-      meal_relation: 'after',
-      status: 'scheduled',
-    };
-    setActiveAlarmDose(previewDose);
-    await startContinuousAlarm();
-    setSoundTested(true);
-  };
-
   const handleSignOut = async () => {
-    await stopAlarm().catch(() => {});
     await AuthService.logout();
     router.replace('/login');
   };
@@ -236,7 +190,6 @@ export default function StudentHomeScreen() {
     doseId: string,
     status: 'taken' | 'taken_late' | 'not_taken'
   ) => {
-    stopAlarm();
 
     // Identify target dose and all sibling doses due at the exact same meal/time slot
     const targetDose = doses.find((d) => d.id === doseId);
@@ -252,9 +205,8 @@ export default function StudentHomeScreen() {
 
     const dosesToRecord = relatedDoses.length > 0 ? relatedDoses : targetDose ? [targetDose] : [];
 
-    // Mark as alarmed & answered locally so 1-second loop & 2.5s poll never revert them
+    // Mark as answered locally so 2.5s poll never reverts them
     dosesToRecord.forEach((d) => {
-      alarmedDoseIdsRef.current.add(d.id);
       answeredStatusRef.current.set(d.id, status);
     });
 
@@ -274,19 +226,6 @@ export default function StudentHomeScreen() {
     );
 
     await loadStudentData(true);
-  };
-
-  const handleSnooze = (doseId: string) => {
-    stopAlarm();
-
-    // Remove from alarmed IDs so it re-triggers in 5 minutes
-    setTimeout(() => {
-      alarmedDoseIdsRef.current.delete(doseId);
-    }, 5 * 60 * 1000);
-  };
-
-  const handleDismiss = () => {
-    stopAlarm();
   };
 
   const handleAnswerRecovery = async (response: 'better' | 'same' | 'worse') => {
@@ -323,29 +262,17 @@ export default function StudentHomeScreen() {
           <HomeSkeletonLoader />
         ) : (
           <>
-            {/* Header Section with Audio Test Pill & Live Device Watch */}
+            {/* Header Section with Live Device Watch */}
             <View style={styles.header}>
               <View style={styles.headerTop}>
                 <Text style={styles.greetingTitle}>Hello, {firstName}</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <TouchableOpacity
-                    style={[styles.soundPill, soundTested && styles.soundPillActive]}
-                    onPress={handleTestSound}
-                    activeOpacity={0.8}
-                  >
-                    <Volume2 size={14} color={soundTested ? '#059669' : '#0284C7'} />
-                    <Text style={[styles.soundPillText, soundTested && styles.soundPillTextActive]}>
-                      {soundTested ? 'Alarm Tested \u2713' : 'Test Alarm'}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.soundPill, { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}
-                    onPress={handleSignOut}
-                    activeOpacity={0.8}
-                  >
-                    <LogOut size={13} color="#475569" />
-                  </TouchableOpacity>
-                </View>
+                <TouchableOpacity
+                  style={[styles.soundPill, { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}
+                  onPress={handleSignOut}
+                  activeOpacity={0.8}
+                >
+                  <LogOut size={13} color="#475569" />
+                </TouchableOpacity>
               </View>
               <View style={styles.headerSubRow}>
                 <Text style={styles.dateSubtext}>{todayFormatted}</Text>
@@ -408,36 +335,6 @@ export default function StudentHomeScreen() {
           </>
         )}
       </ScrollView>
-
-      <AlarmTakeoverModal
-        dose={activeAlarmDose}
-        allDueDoses={activeAlarmDose ? [activeAlarmDose] : []}
-        allTodayDoses={doses}
-        profile={profile}
-        visible={Boolean(activeAlarmDose)}
-        onTakeDose={(doseId, status) => {
-          const id = Array.isArray(doseId) ? doseId[0] : doseId;
-          setActiveAlarmDose(null);
-          if (id === 'test_alarm_preview') {
-            stopAlarm();
-            return;
-          }
-          handleAnswerDose(id, status);
-        }}
-        onNotTaken={(doseId) => {
-          const id = Array.isArray(doseId) ? doseId[0] : doseId;
-          setActiveAlarmDose(null);
-          if (id === 'test_alarm_preview') {
-            stopAlarm();
-            return;
-          }
-          handleAnswerDose(id, 'not_taken');
-        }}
-        onDismiss={() => {
-          setActiveAlarmDose(null);
-          handleDismiss();
-        }}
-      />
     </SafeAreaView>
   );
 }

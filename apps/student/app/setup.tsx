@@ -13,16 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { Bell, CheckCircle2, Volume2, Square, Clock, ArrowRight } from 'lucide-react-native';
-import {
-  SOUND_OPTIONS,
-  SoundTheme,
-  getSelectedSoundTheme,
-  setSelectedSoundTheme,
-  previewSound,
-  stopAlarm,
-  enableAudioAndNotifications,
-} from '../src/services/sound-player';
+import { Bell, CheckCircle2, Clock, ArrowRight } from 'lucide-react-native';
 import { ReminderEngine } from '../src/services/reminder-engine';
 import { StudentApi, getApiBaseUrl } from '../src/services/student-api';
 import { AuthService } from '../src/services/auth';
@@ -30,8 +21,6 @@ import { AuthService } from '../src/services/auth';
 export default function SetupScreen() {
   const router = useRouter();
   const [notifGranted, setNotifGranted] = useState(false);
-  const [selectedSound, setSelectedSound] = useState<SoundTheme>(getSelectedSoundTheme());
-  const [playingSound, setPlayingSound] = useState<SoundTheme | null>(null);
   const [breakfast, setBreakfast] = useState('08:00');
   const [lunch, setLunch] = useState('13:00');
   const [dinner, setDinner] = useState('20:00');
@@ -40,9 +29,6 @@ export default function SetupScreen() {
   useEffect(() => {
     checkPermissions();
     loadMealTimes();
-    return () => {
-      stopAlarm().catch(() => {});
-    };
   }, []);
 
   const checkPermissions = async () => {
@@ -70,7 +56,6 @@ export default function SetupScreen() {
   };
 
   const handleRequestNotifications = async () => {
-    await enableAudioAndNotifications();
     await ReminderEngine.init();
     if (Platform.OS === 'web') {
       setNotifGranted(true);
@@ -82,25 +67,9 @@ export default function SetupScreen() {
     } catch {}
   };
 
-  const handleSelectAndPreview = async (theme: SoundTheme) => {
-    setSelectedSound(theme);
-    await setSelectedSoundTheme(theme);
-
-    if (playingSound === theme) {
-      await stopAlarm();
-      setPlayingSound(null);
-    } else {
-      setPlayingSound(theme);
-      await previewSound(theme);
-    }
-  };
-
   const handleSaveAndContinue = async () => {
     setIsSaving(true);
     try {
-      await stopAlarm();
-      await setSelectedSoundTheme(selectedSound);
-      await enableAudioAndNotifications();
       await ReminderEngine.init();
 
       const mealTimes = { breakfast, lunch, dinner };
@@ -144,10 +113,10 @@ export default function SetupScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.brandTag}>ALARM & SOUND SETUP</Text>
-        <Text style={styles.title}>Configure Medicine Alarms</Text>
+        <Text style={styles.brandTag}>REMINDER SETUP</Text>
+        <Text style={styles.title}>Configure Medicine Reminders</Text>
         <Text style={styles.subtitle}>
-          Enable notifications, pick your preferred alarm sound, and confirm your meal schedule.
+          Enable notifications and confirm your daily meal schedule.
         </Text>
 
         {/* 1. Notification Permission */}
@@ -156,9 +125,9 @@ export default function SetupScreen() {
             <View style={styles.rowLeft}>
               <Bell size={20} color="#0F172A" />
               <View style={styles.textWrap}>
-                <Text style={styles.cardTitle}>Alarm Notifications</Text>
+                <Text style={styles.cardTitle}>Reminder Notifications</Text>
                 <Text style={styles.cardSub}>
-                  {notifGranted ? 'Permissions enabled' : 'Required to ring at exact medicine time'}
+                  {notifGranted ? 'Permissions enabled' : 'Required to send dose reminders on time'}
                 </Text>
               </View>
             </View>
@@ -177,85 +146,16 @@ export default function SetupScreen() {
               </TouchableOpacity>
             )}
           </View>
-
-          {Platform.OS === 'android' && (
-            <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
-              <Text style={[styles.cardSub, { marginBottom: 8 }]}>
-                For alarms when the app is closed or screen is off (APK build):
-              </Text>
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                <TouchableOpacity
-                  style={[styles.enableBtn, { backgroundColor: '#F1F5F9' }]}
-                  onPress={() => {
-                    try {
-                      const notifee = require('@notifee/react-native').default;
-                      notifee?.openAlarmPermissionSettings?.().catch(() => {});
-                    } catch {}
-                  }}
-                >
-                  <Text style={[styles.enableBtnText, { color: '#0F172A' }]}>Exact Alarms</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.enableBtn, { backgroundColor: '#F1F5F9' }]}
-                  onPress={() => {
-                    try {
-                      const notifee = require('@notifee/react-native').default;
-                      notifee?.openBatteryOptimizationSettings?.().catch(() => {});
-                    } catch {}
-                  }}
-                >
-                  <Text style={[styles.enableBtnText, { color: '#0F172A' }]}>Unrestricted Battery</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
         </View>
 
-        {/* 2. Choose Alarm Sound (4 built-in sounds) */}
-        <View style={styles.card}>
-          <Text style={styles.sectionLabel}>CHOOSE ALARM SOUND (TAP TO PREVIEW)</Text>
-          <View style={styles.soundList}>
-            {SOUND_OPTIONS.map((opt) => {
-              const isSelected = selectedSound === opt.id;
-              const isPlaying = playingSound === opt.id;
-              return (
-                <TouchableOpacity
-                  key={opt.id}
-                  onPress={() => handleSelectAndPreview(opt.id)}
-                  activeOpacity={0.85}
-                  style={[styles.soundRow, isSelected && styles.soundRowActive]}
-                >
-                  <View style={styles.soundInfo}>
-                    <View style={styles.soundTitleRow}>
-                      <Text style={styles.soundTitle}>{opt.title}</Text>
-                      <View style={styles.soundBadge}>
-                        <Text style={styles.soundBadgeText}>{opt.badge}</Text>
-                      </View>
-                    </View>
-                    <Text style={styles.soundSub}>{opt.subtitle}</Text>
-                  </View>
-
-                  <View style={[styles.playIconBtn, isPlaying && styles.playIconBtnActive]}>
-                    {isPlaying ? (
-                      <Square size={14} color="#FFFFFF" />
-                    ) : (
-                      <Volume2 size={16} color={isSelected ? '#FFFFFF' : '#0F172A'} />
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* 3. Meal Schedule */}
+        {/* 2. Meal Schedule */}
         <View style={styles.card}>
           <View style={styles.rowLeft}>
             <Clock size={18} color="#0F172A" />
             <Text style={styles.cardTitle}>Daily Meal Times</Text>
           </View>
           <Text style={[styles.cardSub, { marginTop: 4, marginBottom: 14 }]}>
-            Alarms ring 30 min before or after your meal times.
+            Reminders are sent 30 min before or after your meal times.
           </Text>
 
           <View style={styles.mealGrid}>
@@ -300,7 +200,7 @@ export default function SetupScreen() {
             <ActivityIndicator color="#FFFFFF" />
           ) : (
             <View style={styles.btnContent}>
-              <Text style={styles.primaryBtnText}>Save & Enable Alarms</Text>
+              <Text style={styles.primaryBtnText}>Save & Enable Reminders</Text>
               <ArrowRight size={18} color="#FFFFFF" />
             </View>
           )}

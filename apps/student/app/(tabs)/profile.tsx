@@ -18,36 +18,15 @@ import {
   Phone,
   LogOut,
   Clock,
-  Volume2,
-  VolumeX,
-  Play,
-  Square,
   Check,
-  CheckCircle2,
-  Sparkles,
   Bell,
-  Mic,
-  Radio,
   ExternalLink,
-  ChevronRight,
-  ShieldCheck,
-  Settings,
 } from 'lucide-react-native';
 import { StudentApi } from '../../src/services/student-api';
 import { AuthService } from '../../src/services/auth';
 import { StudentProfileData } from '../../src/types/student';
 import { ReminderEngine } from '../../src/services/reminder-engine';
-import {
-  SOUND_OPTIONS,
-  SoundTheme,
-  SoundOption,
-  getSelectedSoundTheme,
-  setSelectedSoundTheme,
-  previewSound,
-  stopPreviewSound,
-} from '../../src/services/sound-player';
 import { formatTime12h } from '../../src/constants/shared';
-import Constants from 'expo-constants';
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -57,10 +36,6 @@ export default function ProfileScreen() {
   const [dinner, setDinner] = useState('20:00');
   const [isSavingMeals, setIsSavingMeals] = useState(false);
   const [mealSaveSuccess, setMealSaveSuccess] = useState(false);
-
-  const [activeTheme, setActiveTheme] = useState<SoundTheme>(getSelectedSoundTheme());
-  const [previewingTheme, setPreviewingTheme] = useState<SoundTheme | null>(null);
-  const [isTestingAlarm, setIsTestingAlarm] = useState(false);
 
   const contacts = [
     { label: 'Campus Health Clinic', role: 'OPD Desk & Triage', phone: '+91-120-2983555' },
@@ -77,41 +52,9 @@ export default function ProfileScreen() {
         setLunch(data.meal_times.lunch || '13:00');
         setDinner(data.meal_times.dinner || '20:00');
       }
-      setActiveTheme(getSelectedSoundTheme());
     }
     load();
-
-    return () => {
-      stopPreviewSound();
-    };
   }, []);
-
-  const handleSelectSoundTheme = async (theme: SoundTheme) => {
-    setActiveTheme(theme);
-    await setSelectedSoundTheme(theme);
-    await ReminderEngine.init();
-    try {
-      const doses = await StudentApi.getDoses();
-      if (doses && doses.length > 0) {
-        await ReminderEngine.syncAndScheduleAll(doses, { breakfast, lunch, dinner }, profile);
-      }
-    } catch {}
-  };
-
-  const handleTogglePreview = async (theme: SoundTheme) => {
-    if (previewingTheme === theme) {
-      await stopPreviewSound();
-      setPreviewingTheme(null);
-    } else {
-      await stopPreviewSound();
-      setPreviewingTheme(theme);
-      await previewSound(theme);
-      // Auto-clear previewing state after 4 seconds
-      setTimeout(() => {
-        setPreviewingTheme((curr) => (curr === theme ? null : curr));
-      }, 4200);
-    }
-  };
 
   const handleSaveMealTimes = async () => {
     setIsSavingMeals(true);
@@ -128,55 +71,12 @@ export default function ProfileScreen() {
     }
   };
 
-  const handleTestWakeupAlarm = async () => {
-    setIsTestingAlarm(true);
-    await ReminderEngine.triggerImmediateAlarmTest(5, profile?.full_name || 'Student');
-    Alert.alert(
-      'Wakeup Alarm Scheduled (5s)',
-      'Lock your phone now or press Home! In 5 seconds, your display will wake up with the full-screen medicine takeover and your loud alarm tone.',
-      [{ text: 'Got it, locking phone' }]
-    );
-    setTimeout(() => setIsTestingAlarm(false), 5500);
-  };
-
-  const getAppPackage = () => {
-    return Constants.appOwnership === 'expo'
-      ? 'host.exp.exponent'
-      : (Constants.expoConfig?.android?.package || 'edu.kiet.smartcare.student');
-  };
-
   const handleOpenAppInfo = async () => {
     try {
       await Linking.openSettings();
     } catch {
       Alert.alert('Settings', 'Please open Android Settings > Apps > KIET Smart Care.');
     }
-  };
-
-  const handleOpenExactAlarmSettings = async () => {
-    if (Platform.OS === 'android') {
-      try {
-        const pkg = getAppPackage();
-        await Linking.sendIntent('android.settings.REQUEST_SCHEDULE_EXACT_ALARM', [
-          { key: 'data', value: `package:${pkg}` },
-        ]);
-        return;
-      } catch {}
-    }
-    await handleOpenAppInfo();
-  };
-
-  const handleOpenOverlaySettings = async () => {
-    if (Platform.OS === 'android') {
-      try {
-        const pkg = getAppPackage();
-        await Linking.sendIntent('android.settings.action.MANAGE_OVERLAY_PERMISSION', [
-          { key: 'data', value: `package:${pkg}` },
-        ]);
-        return;
-      } catch {}
-    }
-    await handleOpenAppInfo();
   };
 
   const handleDial = (phone: string) => {
@@ -197,24 +97,6 @@ export default function ProfileScreen() {
         },
       },
     ]);
-  };
-
-  const renderSoundIcon = (iconName: string, isSelected: boolean) => {
-    const color = isSelected ? '#0284C7' : '#64748B';
-    const size = 18;
-    switch (iconName) {
-      case 'Radio':
-        return <Radio size={size} color={color} />;
-      case 'Volume2':
-        return <Volume2 size={size} color={color} />;
-      case 'Mic':
-        return <Mic size={size} color={color} />;
-      case 'Sparkles':
-        return <Sparkles size={size} color={color} />;
-      case 'Bell':
-      default:
-        return <Bell size={size} color={color} />;
-    }
   };
 
   return (
@@ -259,113 +141,7 @@ export default function ProfileScreen() {
         </View>
 
         {/* =========================================================================
-            2. SOUND LAB: HIGH-DECIBEL AUDIO SETTINGS
-        ========================================================================= */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionEyebrow}>HIGH-DECIBEL ALARM AUDIO</Text>
-          <Text style={styles.sectionSubtitle}>
-            Engineered high-frequency tones designed to wake students across noisy dormitories
-          </Text>
-        </View>
-
-        <View style={styles.cardContainer}>
-          {SOUND_OPTIONS.map((option, idx) => {
-            const isSelected = activeTheme === option.id;
-            const isPreviewing = previewingTheme === option.id;
-            const isLast = idx === SOUND_OPTIONS.length - 1;
-
-            return (
-              <TouchableOpacity
-                key={option.id}
-                style={[
-                  styles.soundRow,
-                  isSelected && styles.soundRowActive,
-                  !isLast && styles.borderDivider,
-                ]}
-                onPress={() => handleSelectSoundTheme(option.id)}
-                activeOpacity={0.7}
-              >
-                {/* Radio selection circle */}
-                <View style={[styles.radioCircle, isSelected && styles.radioCircleActive]}>
-                  {isSelected && <View style={styles.radioDot} />}
-                </View>
-
-                {/* Sound Info */}
-                <View style={styles.soundInfoCol}>
-                  <View style={styles.soundTitleRow}>
-                    <Text style={[styles.soundTitle, isSelected && styles.soundTitleActive]}>
-                      {option.title}
-                    </Text>
-                    {option.badge && (
-                      <View
-                        style={[
-                          styles.badgePill,
-                          option.badge === 'RECOMMENDED' && styles.badgePillEmerald,
-                          option.badge === 'EXTRA LOUD' && styles.badgePillAmber,
-                          option.badge === 'VOICE' && styles.badgePillSky,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.badgeText,
-                            option.badge === 'RECOMMENDED' && styles.badgeTextEmerald,
-                            option.badge === 'EXTRA LOUD' && styles.badgeTextAmber,
-                            option.badge === 'VOICE' && styles.badgeTextSky,
-                          ]}
-                        >
-                          {option.badge}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={styles.soundDesc}>{option.subtitle}</Text>
-                </View>
-
-                {/* Preview Audition Button */}
-                <TouchableOpacity
-                  style={[styles.previewBtn, isPreviewing && styles.previewBtnPlaying]}
-                  onPress={() => handleTogglePreview(option.id)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  activeOpacity={0.7}
-                >
-                  {isPreviewing ? (
-                    <Square size={13} color="#FFFFFF" fill="#FFFFFF" />
-                  ) : (
-                    <Play size={13} color="#0284C7" fill="#0284C7" />
-                  )}
-                  <Text style={[styles.previewBtnText, isPreviewing && styles.previewBtnTextPlaying]}>
-                    {isPreviewing ? 'Stop' : 'Play'}
-                  </Text>
-                </TouchableOpacity>
-              </TouchableOpacity>
-            );
-          })}
-
-          {/* Test 5s Wakeup Alarm Button */}
-          <View style={styles.testWakeupBox}>
-            <TouchableOpacity
-              style={styles.testWakeupBtn}
-              onPress={handleTestWakeupAlarm}
-              disabled={isTestingAlarm}
-              activeOpacity={0.85}
-            >
-              {isTestingAlarm ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Volume2 size={16} color="#FFFFFF" />
-              )}
-              <Text style={styles.testWakeupBtnText}>
-                {isTestingAlarm ? 'Triggering Alarm in 5s...' : 'Test 5-Second Wakeup Alarm'}
-              </Text>
-            </TouchableOpacity>
-            <Text style={styles.testWakeupHint}>
-              Locks your screen &amp; verifies full-screen alarm volume and display takeover
-            </Text>
-          </View>
-        </View>
-
-        {/* =========================================================================
-            3. SCHEDULE TIMINGS: DAILY MEAL SCHEDULE
+            2. SCHEDULE TIMINGS: DAILY MEAL SCHEDULE
         ========================================================================= */}
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionEyebrow}>DAILY MEAL SCHEDULE</Text>
@@ -468,62 +244,29 @@ export default function ProfileScreen() {
         </View>
 
         {/* =========================================================================
-            4. SYSTEM PERMISSIONS & DIAGNOSTICS
+            3. NOTIFICATIONS
         ========================================================================= */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionEyebrow}>DEVICE PRIVILEGES &amp; HEALTH</Text>
+          <Text style={styles.sectionEyebrow}>NOTIFICATIONS</Text>
           <Text style={styles.sectionSubtitle}>
-            Hardware permissions ensuring alarms wake up screen and fire with exact second precision
+            Scheduled medicine reminders with Taken and Not Taken actions
           </Text>
         </View>
 
         <View style={styles.cardContainer}>
-          {/* Appear on top */}
-          <TouchableOpacity
-            style={[styles.privilegeRow, styles.borderDivider]}
-            onPress={handleOpenOverlaySettings}
-            activeOpacity={0.7}
-          >
-            <View style={styles.privilegeIconBox}>
-              <ShieldCheck size={18} color="#0284C7" />
-            </View>
-            <View style={styles.privilegeInfoCol}>
-              <Text style={styles.privilegeTitle}>Appear on top (Lockscreen Takeover)</Text>
-              <Text style={styles.privilegeSub}>Allows medicine screen to wake phone when locked</Text>
-            </View>
-            <ExternalLink size={16} color="#94A3B8" />
-          </TouchableOpacity>
-
-          {/* Exact Alarms */}
-          <TouchableOpacity
-            style={[styles.privilegeRow, styles.borderDivider]}
-            onPress={handleOpenExactAlarmSettings}
-            activeOpacity={0.7}
-          >
-            <View style={styles.privilegeIconBox}>
-              <Clock size={18} color="#059669" />
-            </View>
-            <View style={styles.privilegeInfoCol}>
-              <Text style={styles.privilegeTitle}>Exact Hardware Alarm Timing</Text>
-              <Text style={styles.privilegeSub}>Bypasses Android battery-saver delay</Text>
-            </View>
-            <ExternalLink size={16} color="#94A3B8" />
-          </TouchableOpacity>
-
-          {/* Diagnostic Setup Wizard Link */}
           <TouchableOpacity
             style={styles.privilegeRow}
-            onPress={() => router.push('/setup')}
+            onPress={handleOpenAppInfo}
             activeOpacity={0.7}
           >
             <View style={styles.privilegeIconBox}>
-              <Settings size={18} color="#7C3AED" />
+              <Bell size={18} color="#0284C7" />
             </View>
             <View style={styles.privilegeInfoCol}>
-              <Text style={styles.privilegeTitle}>System Verification Wizard</Text>
-              <Text style={styles.privilegeSub}>Re-run automated device diagnostics &amp; live ticker</Text>
+              <Text style={styles.privilegeTitle}>Notification Settings</Text>
+              <Text style={styles.privilegeSub}>Manage system notification permissions for reminders</Text>
             </View>
-            <ChevronRight size={18} color="#94A3B8" />
+            <ExternalLink size={16} color="#94A3B8" />
           </TouchableOpacity>
         </View>
 
@@ -573,7 +316,7 @@ export default function ProfileScreen() {
           </TouchableOpacity>
 
           <Text style={styles.buildInfoText}>
-            KIET Smart Care &bull; Institutional Medical Adherence Platform &bull; v2.4
+            KIET Smart Care &bull; Institutional Medical Adherence Platform &bull; v1.0
           </Text>
         </View>
       </ScrollView>

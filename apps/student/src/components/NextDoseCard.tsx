@@ -125,28 +125,28 @@ export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDos
         <Text style={styles.timeDigitsText}>{formattedTime}</Text>
       </View>
 
-      {/* Live Alarm Countdown Watch Banner */}
+      {/* Reminder Status Banner */}
       <View style={[styles.watchBanner, isPast && styles.watchBannerDue]}>
         <View style={styles.watchHeaderRow}>
           <View style={styles.watchIconRow}>
-            <Clock size={13} color={isPast ? '#DC2626' : '#0284C7'} />
-            <Text style={[styles.watchTitle, isPast && styles.watchTitleDue]}>
-              {isPast ? 'DOSE DUE RIGHT NOW' : 'NEXT ALARM COUNTDOWN'}
+            <Clock size={13} color={isPast ? '#0284C7' : '#0284C7'} />
+            <Text style={[styles.watchTitle, isPast && { color: '#0369A1' }]}>
+              {isPast ? 'REMINDER SENT' : 'NEXT REMINDER'}
             </Text>
           </View>
-          <View style={[styles.statusTag, isPast ? styles.statusTagDue : styles.statusTagArmed]}>
-            <Text style={[styles.statusTagText, isPast ? styles.statusTagTextDue : styles.statusTagTextArmed]}>
-              {isPast ? 'Ringing Window' : 'Armed & Ready'}
+          <View style={[styles.statusTag, styles.statusTagArmed]}>
+            <Text style={[styles.statusTagText, styles.statusTagTextArmed]}>
+              {isPast ? 'Sent' : 'Scheduled'}
             </Text>
           </View>
         </View>
 
         <View style={styles.watchTimeRow}>
-          <Text style={[styles.countdownDigits, isPast && styles.countdownDigitsDue]}>
-            {isPast ? '00:00:00' : countdownFormatted}
+          <Text style={[styles.countdownDigits, isPast && { color: '#0F1B33' }]}>
+            {isPast ? formattedTime : countdownFormatted}
           </Text>
           <Text style={styles.watchSubtext}>
-            {isPast ? 'Dose window active' : `Alarm will sound at ${formattedTime}`}
+            {isPast ? `Reminder sent for ${formattedTime}` : `Reminder will be sent at ${formattedTime}`}
           </Text>
         </View>
       </View>

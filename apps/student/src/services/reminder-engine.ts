@@ -20,16 +20,16 @@ if (Platform.OS !== 'web') {
   });
 }
 
-// Android channel configuration - bumped to v10 to force Android OS to create fresh loud alarm channel
-export const ANDROID_CHANNEL_ID = 'kiet_medicine_alarm_loud_v10';
-export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_alarm_loud_v10';
+// Android channel configuration for Version 1 medicine reminders
+export const ANDROID_CHANNEL_ID = 'kiet_medicine_reminders_v1';
+export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_medicine_reminders_v1';
 export const DOSE_NOTIFICATION_CATEGORY = 'DOSE_REMINDER_ACTIONS';
 
 export class ReminderEngine {
   private static isInitialized = false;
 
   /**
-   * Initialize notification channels (High-importance Android channel with custom chime sound & ALARM stream privileges)
+   * Initialize notification channels with standard notification sound and Taken/Not Taken actions
    */
   static async init(): Promise<boolean> {
     if (this.isInitialized) return true;
@@ -40,67 +40,38 @@ export class ReminderEngine {
     }
 
     try {
-      let scheduledViaNotifee = false;
       if (Platform.OS === 'android') {
-        // Delete deprecated channels so system resets properly
-        const oldChannels = [
-          'kiet_alarm_channel_v1',
-          'kiet_alarm_channel_v2',
-          'kiet_alarm_channel_v3',
-          'kiet_alarm_channel_v4',
-          'kiet_alarm_channel_v5',
-          'kiet_medicine_alarm_v8',
-          'kiet_medicine_alarm_v9',
-          'kiet_alarm_full_screen',
-        ];
-        for (const oldCh of oldChannels) {
-          try {
-            await Notifications.deleteNotificationChannelAsync(oldCh);
-          } catch {}
-        }
-
-        // Configure high-priority alarm channel bypassing silent/vibrate when user needs medicine
+        // Configure standard high-importance reminder channel with default notification sound
         await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-          name: 'KIET Medicine Alarms',
-          description: 'High-importance medical dose alarm with chime sound and vibration',
-          importance: Notifications.AndroidImportance.MAX,
-          vibrationPattern: [0, 800, 400, 800, 400, 1200],
+          name: 'KIET Medicine Reminders',
+          description: 'Scheduled medicine reminder notifications with Taken / Not Taken actions',
+          importance: Notifications.AndroidImportance.HIGH,
+          vibrationPattern: [0, 300, 200, 300],
           lightColor: '#0284C7',
-          sound: 'chime_reminder',
-          audioAttributes: {
-            usage: Notifications.AndroidAudioUsage.ALARM,
-            contentType: Notifications.AndroidAudioContentType.SONIFICATION,
-            flags: {
-              enforceAudibility: true,
-              requestHardwareAudioVideoSynchronization: false,
-            },
-          },
+          sound: 'default',
           lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-          bypassDnd: true,
           enableVibrate: true,
           showBadge: true,
         });
 
-        // Initialize Notifee Full-Screen Alarm Channel
+        // Initialize Notifee reminder channel
         try {
           const notifee = require('@notifee/react-native').default;
           const { AndroidImportance } = require('@notifee/react-native');
           if (notifee) {
-            await notifee.deleteChannel('kiet_alarm_full_screen').catch(() => {});
             await notifee.createChannel({
               id: NOTIFEE_FULLSCREEN_CHANNEL_ID,
-              name: 'KIET Medicine Alarms (Chime)',
+              name: 'KIET Medicine Reminders',
               importance: AndroidImportance.HIGH,
-              sound: 'chime_reminder',
+              sound: 'default',
               vibration: true,
-              vibrationPattern: [0, 800, 400, 800, 400, 1200],
-              bypassDnd: true,
+              vibrationPattern: [0, 300, 200, 300],
             });
           }
         } catch {}
       }
 
-      // Configure interactive notification action buttons: Taken, Taken Late, Not Taken
+      // Configure interactive notification action buttons: Taken, Not Taken
       await Notifications.setNotificationCategoryAsync(DOSE_NOTIFICATION_CATEGORY, [
         {
           identifier: 'taken',
@@ -108,14 +79,9 @@ export class ReminderEngine {
           options: { opensAppToForeground: false },
         },
         {
-          identifier: 'taken_late',
-          buttonTitle: '🕒 Taken Late',
-          options: { opensAppToForeground: false },
-        },
-        {
           identifier: 'not_taken',
           buttonTitle: '✕ Not Taken',
-          options: { opensAppToForeground: true },
+          options: { opensAppToForeground: false },
         },
       ]);
 
@@ -157,10 +123,10 @@ export class ReminderEngine {
       const displayName = studentName || 'Student';
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: '🔔 KIET Smart Care Active',
-          body: `Welcome ${displayName}! Your medicine reminder alarms are armed and synchronized.`,
-          sound: 'loud_alarm',
-          priority: Notifications.AndroidNotificationPriority.MAX,
+          title: 'KIET Smart Care',
+          body: `Welcome ${displayName}! Your medicine reminders are synced.`,
+          sound: 'default',
+          priority: Notifications.AndroidNotificationPriority.HIGH,
           data: { type: 'WELCOME_NOTIFICATION' },
         },
         trigger: null, // deliver immediately
@@ -281,24 +247,15 @@ export class ReminderEngine {
               android: {
                 channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
                 importance: AndroidImportance.HIGH,
-                category: AndroidCategory.ALARM,
-                sound: 'chime_reminder',
-                loopSound: true,
-                lightUpScreen: true,
-                fullScreenAction: {
-                  id: 'default',
-                },
+                category: AndroidCategory.REMINDER,
+                sound: 'default',
                 pressAction: {
-                  id: 'open_alarm',
+                  id: 'default',
                 },
                 actions: [
                   {
-                    title: '✓ Mark Taken',
+                    title: '✓ Taken',
                     pressAction: { id: 'mark_taken' },
-                  },
-                  {
-                    title: '🕒 Snooze 5m',
-                    pressAction: { id: 'snooze' },
                   },
                   {
                     title: '✕ Not Taken',
@@ -306,38 +263,22 @@ export class ReminderEngine {
                   },
                 ],
                 visibility: AndroidVisibility.PUBLIC,
-                autoCancel: false,
-                ongoing: true,
+                autoCancel: true,
               },
             };
 
-            try {
-              await notifee.createTriggerNotification(
-                notifPayload,
-                {
-                  type: TriggerType.TIMESTAMP,
-                  timestamp: group.triggerDate.getTime(),
-                  alarmManager: {
-                    type: AlarmType.SET_ALARM_CLOCK,
-                    allowWhileIdle: true,
-                  },
-                }
-              );
-              scheduledViaNotifee = true;
-            } catch (exactErr) {
-              await notifee.createTriggerNotification(
-                notifPayload,
-                {
-                  type: TriggerType.TIMESTAMP,
-                  timestamp: group.triggerDate.getTime(),
-                  alarmManager: {
-                    type: AlarmType.SET_AND_ALLOW_WHILE_IDLE,
-                    allowWhileIdle: true,
-                  },
-                }
-              );
-              scheduledViaNotifee = true;
-            }
+            await notifee.createTriggerNotification(
+              notifPayload,
+              {
+                type: TriggerType.TIMESTAMP,
+                timestamp: group.triggerDate.getTime(),
+                alarmManager: {
+                  type: AlarmType.SET_AND_ALLOW_WHILE_IDLE,
+                  allowWhileIdle: true,
+                },
+              }
+            );
+            scheduledViaNotifee = true;
             scheduledCount += group.doses.length;
           }
         } catch (notifErr) {
@@ -353,15 +294,15 @@ export class ReminderEngine {
           content: {
             title: notificationTitle,
             body: notificationBody,
-            sound: 'chime_reminder',
+            sound: 'default',
             categoryIdentifier: DOSE_NOTIFICATION_CATEGORY,
             data: {
               doseId: primaryDoseId,
               doseIds: allDoseIds,
               type: 'PRIMARY_REMINDER',
             },
-            priority: Notifications.AndroidNotificationPriority.MAX,
-            vibrate: [0, 600, 300, 600, 300, 1000],
+            priority: Notifications.AndroidNotificationPriority.HIGH,
+            vibrate: [0, 300, 200, 300],
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
