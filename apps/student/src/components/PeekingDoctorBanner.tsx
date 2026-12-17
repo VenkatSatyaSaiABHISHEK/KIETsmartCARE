@@ -51,7 +51,7 @@ export function PeekingDoctorBanner({ height = 132 }: PeekingDoctorBannerProps) 
             height: 380px;
             border: 0;
             background: transparent;
-            transform: rotate(180deg) translateY(198px) scale(1.42);
+            transform: rotate(180deg) translateY(188px) scale(1.22);
           }
         </style>
       </head>
@@ -87,8 +87,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   rotatedBox: {
-    transform: [{ rotate: '180deg' }, { scale: 1.42 }],
-    marginTop: -245,
+    transform: [{ rotate: '180deg' }, { scale: 1.22 }],
+    marginTop: -230,
   },
   webview: {
     width: 380,
