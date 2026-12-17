@@ -46,37 +46,9 @@ function DoctorPortalContent() {
       tabletName: "",
       medicineId: null,
       tabletsPerDose: 1,
-      frequency: "TID",
-      totalDoses: 3,
-      schedule: [
-        {
-          id: "dose-1",
-          slot: "morning",
-          timeStr: "08:00",
-          mealRelation: "after",
-          dayLabel: "Today",
-          dateStr: new Date().toISOString().slice(0, 10),
-          displayLabel: "Today morning, after food",
-        },
-        {
-          id: "dose-2",
-          slot: "afternoon",
-          timeStr: "13:30",
-          mealRelation: "after",
-          dayLabel: "Today",
-          dateStr: new Date().toISOString().slice(0, 10),
-          displayLabel: "Today afternoon, after food",
-        },
-        {
-          id: "dose-3",
-          slot: "night",
-          timeStr: "20:30",
-          mealRelation: "after",
-          dayLabel: "Today",
-          dateStr: new Date().toISOString().slice(0, 10),
-          displayLabel: "Today night, after food",
-        },
-      ],
+      frequency: null,
+      totalDoses: 0,
+      schedule: [],
     },
   ]);
 
@@ -119,7 +91,7 @@ function DoctorPortalContent() {
       selectedProblems.length > 0 ||
       tabletGroups.length > 1 ||
       tabletGroups.some((g) => g.tabletName.trim().length > 0) ||
-      tabletGroups[0].frequency !== "TID" ||
+      tabletGroups[0].frequency !== null ||
       tabletGroups[0].tabletsPerDose !== 1 ||
       followUp !== "none"
     );
@@ -156,37 +128,9 @@ function DoctorPortalContent() {
               tabletName: "",
               medicineId: null,
               tabletsPerDose: 1,
-              frequency: "TID",
-              totalDoses: 3,
-              schedule: [
-                {
-                  id: "dose-1",
-                  slot: "morning",
-                  timeStr: "08:00",
-                  mealRelation: "after",
-                  dayLabel: "Today",
-                  dateStr: new Date().toISOString().slice(0, 10),
-                  displayLabel: "Today morning, after food",
-                },
-                {
-                  id: "dose-2",
-                  slot: "afternoon",
-                  timeStr: "13:30",
-                  mealRelation: "after",
-                  dayLabel: "Today",
-                  dateStr: new Date().toISOString().slice(0, 10),
-                  displayLabel: "Today afternoon, after food",
-                },
-                {
-                  id: "dose-3",
-                  slot: "night",
-                  timeStr: "20:30",
-                  mealRelation: "after",
-                  dayLabel: "Today",
-                  dateStr: new Date().toISOString().slice(0, 10),
-                  displayLabel: "Today night, after food",
-                },
-              ],
+              frequency: null,
+              totalDoses: 0,
+              schedule: [],
             },
           ]);
           setFollowUp("none");
@@ -269,28 +213,9 @@ function DoctorPortalContent() {
       tabletName: "",
       medicineId: null,
       tabletsPerDose: 1,
-      frequency: "BID",
-      totalDoses: 2,
-      schedule: [
-        {
-          id: `dose-${nextNum}-1`,
-          slot: "morning",
-          timeStr: "08:00",
-          mealRelation: "after",
-          dayLabel: "Today",
-          dateStr: new Date().toISOString().slice(0, 10),
-          displayLabel: "Today morning, after food",
-        },
-        {
-          id: `dose-${nextNum}-2`,
-          slot: "night",
-          timeStr: "20:30",
-          mealRelation: "after",
-          dayLabel: "Today",
-          dateStr: new Date().toISOString().slice(0, 10),
-          displayLabel: "Today night, after food",
-        },
-      ],
+      frequency: null,
+      totalDoses: 0,
+      schedule: [],
     };
     setTabletGroups((prev) => [...prev, newGroup]);
   };
@@ -321,8 +246,10 @@ function DoctorPortalContent() {
     ];
     const problemsStr = combinedProblems.join(", ");
     const tabletsSummary = tabletGroups
+      .filter((g) => g.tabletName?.trim() || g.frequency)
       .map((g) => {
         const name = g.tabletName?.trim() || g.label;
+        if (!g.frequency) return name;
         return g.frequency === "SOS"
           ? `${name}: SOS (In need)`
           : `${name}: ${g.frequency}`;
@@ -339,10 +266,13 @@ function DoctorPortalContent() {
 
   const hasProblem = selectedProblems.length > 0 || otherProblemText.trim().length > 0;
   const missingTabletIdx = tabletGroups.findIndex((g) => !g.tabletName.trim());
+  const missingFreqIdx = tabletGroups.findIndex((g) => !g.frequency);
   const hasAllTabletNames = tabletGroups.length > 0 && missingTabletIdx === -1;
+  const hasAllFrequencies = tabletGroups.length > 0 && missingFreqIdx === -1;
   const isReadyToReview =
     hasProblem &&
     hasAllTabletNames &&
+    hasAllFrequencies &&
     tabletGroups.every((g) => g.frequency === "SOS" || g.schedule.length > 0);
 
   const handleReviewClick = () => {
@@ -355,6 +285,12 @@ function DoctorPortalContent() {
     if (!hasAllTabletNames) {
       setTabletError("Tablet name is not given — please enter the tablet name");
       const el = document.getElementById(`tablet-card-${missingTabletIdx}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (!hasAllFrequencies) {
+      setTabletError("Please select a dosage frequency (OD, BID, TID, QID, or SOS)");
+      const el = document.getElementById(`tablet-card-${missingFreqIdx}`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }

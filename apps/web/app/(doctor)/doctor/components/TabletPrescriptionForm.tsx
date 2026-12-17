@@ -35,8 +35,8 @@ export interface TabletGroupState {
   tabletName: string; // Entered medicine name
   medicineId?: string | null;
   tabletsPerDose: number; // Default 1
-  frequency: DoseFrequency; // OD, BID, TID, QID, SOS
-  totalDoses: number; // 0 for SOS, 1-4 for scheduled
+  frequency: DoseFrequency | null; // OD, BID, TID, QID, SOS (null until selected)
+  totalDoses: number; // 0 until selected or for SOS; 1-4 for scheduled
   schedule: ScheduledDoseItem[];
 }
 
@@ -367,12 +367,15 @@ export function TabletPrescriptionForm({
 
         {tabletGroups.map((group, groupIdx) => {
           const isMissingName = Boolean(tabletError && !group.tabletName.trim());
+          const isMissingFreq = Boolean(tabletError && group.tabletName.trim() && !group.frequency);
           return (
           <div
             key={group.id}
             id={`tablet-card-${groupIdx}`}
             className={`p-5 sm:p-6 rounded-2xl bg-white border shadow-[0_2px_12px_rgba(15,27,51,0.03)] space-y-4 transition-colors ${
-              isMissingName ? "border-rose-400 ring-1 ring-rose-200" : "border-black/[0.06]"
+              isMissingName || isMissingFreq
+                ? "border-rose-400 ring-1 ring-rose-200"
+                : "border-black/[0.06]"
             }`}
           >
             {/* Header: Plain Tablet Name Input with Fast Similarity Search + Optional Remove */}
@@ -506,11 +509,15 @@ export function TabletPrescriptionForm({
                 <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
                   DOSAGE FREQUENCY
                 </div>
-                {justSelectedGroupIdx === groupIdx && (
+                {justSelectedGroupIdx === groupIdx ? (
                   <span className="text-[11px] font-semibold text-[#1D4ED8]">
                     Select dose frequency &rarr;
                   </span>
-                )}
+                ) : isMissingFreq ? (
+                  <span className="text-[12px] font-medium text-[#B91C1C]">
+                    Please select dosage frequency
+                  </span>
+                ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {FREQUENCY_OPTIONS.map((opt) => {
@@ -542,8 +549,12 @@ export function TabletPrescriptionForm({
               </div>
             </div>
 
-            {/* SCHEDULE STRIP (hidden for SOS) */}
-            {group.frequency === "SOS" ? (
+            {/* SCHEDULE STRIP (hidden until frequency is selected, and hidden for SOS) */}
+            {group.frequency === null ? (
+              <div className="text-[12px] text-[#6B7280]">
+                Select a dosage frequency above (OD, BID, TID, QID, or SOS).
+              </div>
+            ) : group.frequency === "SOS" ? (
               <div className="rounded-lg border border-[#E5E7EB] bg-neutral-50/70 px-3.5 py-2.5 text-[12px] text-[#4B5563]">
                 <span className="font-semibold text-[#0F1B33]">SOS (In need):</span>{" "}
                 No scheduled alarms or red-light reminders. Shown on the student&apos;s phone as an as-needed tablet.
