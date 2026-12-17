@@ -13,7 +13,7 @@ interface PeekingDoctorBannerProps {
  * Peeking Doctor Lottie Animation at the top border of the screen,
  * matching the KIET Health Care web landing page.
  */
-export function PeekingDoctorBanner({ height = 195 }: PeekingDoctorBannerProps) {
+export function PeekingDoctorBanner({ height = 155 }: PeekingDoctorBannerProps) {
   if (Platform.OS === 'web') {
     return (
       <View style={[styles.container, { height }]} pointerEvents="none">
@@ -51,7 +51,7 @@ export function PeekingDoctorBanner({ height = 195 }: PeekingDoctorBannerProps) 
             height: 380px;
             border: 0;
             background: transparent;
-            transform: rotate(180deg) translateY(150px) scale(1.42);
+            transform: rotate(180deg) translateY(180px) scale(1.42);
           }
         </style>
       </head>
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
   },
   rotatedBox: {
     transform: [{ rotate: '180deg' }, { scale: 1.42 }],
-    marginTop: -195,
+    marginTop: -225,
   },
   webview: {
     width: 380,
