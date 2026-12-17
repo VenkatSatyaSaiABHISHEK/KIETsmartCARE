@@ -474,9 +474,16 @@ export function QuickAddMedicinesModal({
                   <option value="tablet">Tablet</option>
                   <option value="capsule">Capsule</option>
                   <option value="syrup">Syrup</option>
+                  <option value="tonic">Tonic</option>
                   <option value="drops">Drops</option>
                   <option value="injection">Injection</option>
+                  <option value="syringe">Syringe</option>
                   <option value="ointment">Ointment</option>
+                  <option value="spray">Spray</option>
+                  <option value="lotion">Lotion</option>
+                  <option value="water">Water</option>
+                  <option value="saline">Saline</option>
+                  <option value="sachets">Sachets</option>
                 </select>
               </div>
               <button
