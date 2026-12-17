@@ -21,8 +21,8 @@ if (Platform.OS !== 'web') {
 }
 
 // Android channel configuration for Version 1 medicine reminders
-export const ANDROID_CHANNEL_ID = 'kiet_medicine_reminders_v3';
-export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_medicine_reminders_v3';
+export const ANDROID_CHANNEL_ID = 'kiet_medicine_reminders_v4';
+export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_medicine_reminders_v4';
 export const DOSE_NOTIFICATION_CATEGORY = 'DOSE_REMINDER_ACTIONS';
 
 export class ReminderEngine {
