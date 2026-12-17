@@ -155,6 +155,11 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        <View style={styles.pageHeader}>
+          <Text style={styles.pageEyebrow}>STUDENT ACCOUNT</Text>
+          <Text style={styles.pageTitle}>Profile &amp; Preferences</Text>
+        </View>
+
         {/* =========================================================================
             1. IDENTITY CARD: EXECUTIVE CLOUD HEADER
         ========================================================================= */}
@@ -494,8 +499,23 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 24 : 16,
-    paddingBottom: 48,
+    paddingTop: 16,
+    paddingBottom: 32,
+  },
+  pageHeader: {
+    marginBottom: 16,
+  },
+  pageEyebrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0284C7',
+    letterSpacing: 1,
+  },
+  pageTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 2,
   },
 
   // 1. Identity Card

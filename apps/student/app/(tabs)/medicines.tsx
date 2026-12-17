@@ -139,7 +139,9 @@ export default function MedicinesScreen() {
                   <View key={p.id} style={[styles.prescriptionCard, styles.pastCard]}>
                     <View style={styles.cardHeader}>
                       <Text style={styles.pastDoctorName}>{p.doctor_name}</Text>
-                      <Text style={styles.completedBadge}>COMPLETED</Text>
+                      <Text style={[styles.completedBadge, p.is_expired && { backgroundColor: '#FEF3C7', color: '#92400E' }]}>
+                        {p.is_expired ? 'EXPIRED' : 'COMPLETED'}
+                      </Text>
                     </View>
                     <Text style={styles.pastDiagnosis}>{p.problem_category}</Text>
                     <Text style={styles.pastDate}>{p.start_date}</Text>

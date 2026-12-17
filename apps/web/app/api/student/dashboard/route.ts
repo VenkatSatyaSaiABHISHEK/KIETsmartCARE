@@ -94,12 +94,30 @@ export async function GET(req: NextRequest) {
     const visitsList = allVisits || [];
     const activeVisit = visitsList.find((v) => v.status === "active") || null;
 
+    const nowMs = Date.now();
+    const expiredVisitIds: string[] = [];
+
     const formattedPrescriptions = visitsList.map((v: any) => {
       const startDate = new Date(v.visit_date);
       const doctorName = (v.profiles as any)?.full_name || "Campus Doctor";
-      const maxDays = Math.max(...(v.visit_medications || []).map((vm: any) => vm.days || 3), 1);
+      const maxDays = Math.max(...(v.visit_medications || []).map((vm: any) => vm.days || 1), 1);
       const endDate = new Date(startDate);
       endDate.setDate(startDate.getDate() + maxDays);
+      // End of the final course day (23:59:59)
+      const expiryMs = new Date(
+        endDate.getFullYear(),
+        endDate.getMonth(),
+        endDate.getDate(),
+        23,
+        59,
+        59,
+        999
+      ).getTime();
+      const isExpired = nowMs > expiryMs;
+
+      if (v.status === "active" && isExpired) {
+        expiredVisitIds.push(v.id);
+      }
 
       const medications = (v.visit_medications || []).map((vm: any) => {
         const isSos = typeof vm.dose === "string" && vm.dose.toUpperCase().includes("SOS");
@@ -130,10 +148,20 @@ export async function GET(req: NextRequest) {
         end_date: v.follow_up_date
           ? new Date(v.follow_up_date).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })
           : endDate.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }),
-        is_active: v.status === "active",
+        expires_at: new Date(expiryMs).toISOString(),
+        is_expired: isExpired,
+        is_active: v.status === "active" && !isExpired,
         medicines: medications,
       };
     });
+
+    // Auto-expire finished courses in database so they don't linger as active
+    if (expiredVisitIds.length > 0) {
+      await supabase
+        .from("visits")
+        .update({ status: "recovered", updated_at: new Date().toISOString() })
+        .in("id", expiredVisitIds);
+    }
 
     const activePrescription = formattedPrescriptions.find((p) => p.is_active) || null;
 
@@ -222,7 +250,7 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // 4. Fetch Active Recovery Inquiry
+    // 4. Fetch Active Recovery Inquiry — ONLY show after the visit's course has completed (not on Day 1)
     const { data: recovery } = await supabase
       .from("recovery_checks")
       .select("id, visit_id, answer, answered_at, created_at")
@@ -231,6 +259,28 @@ export async function GET(req: NextRequest) {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+
+    let activeRecoveryInquiry: {
+      id: string;
+      visit_id: string;
+      status: string;
+      created_at: string;
+    } | null = null;
+
+    if (recovery) {
+      const linkedPrescription = formattedPrescriptions.find((p: any) => p.id === recovery.visit_id);
+      const createdMs = new Date(recovery.created_at).getTime();
+      const courseExpired = linkedPrescription ? linkedPrescription.is_expired : false;
+      const elapsed24h = nowMs - createdMs >= 24 * 60 * 60 * 1000;
+      if (courseExpired || elapsed24h) {
+        activeRecoveryInquiry = {
+          id: recovery.id,
+          visit_id: recovery.visit_id,
+          status: "pending",
+          created_at: recovery.created_at,
+        };
+      }
+    }
 
     const mealTimesData = (student as any).student_meal_times;
     const mealTimes = {
@@ -257,14 +307,7 @@ export async function GET(req: NextRequest) {
         prescriptions: formattedPrescriptions,
         history: formattedHistory,
         doses: formattedDoses,
-        recovery_inquiry: recovery
-          ? {
-              id: recovery.id,
-              visit_id: recovery.visit_id,
-              status: "pending",
-              created_at: recovery.created_at,
-            }
-          : null,
+        recovery_inquiry: activeRecoveryInquiry,
       },
       { status: 200, headers: CORS_HEADERS }
     );

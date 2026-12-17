@@ -173,8 +173,8 @@ export default function StudentHomeScreen() {
         dosesRef.current.find((d) => d.id === data?.doseId) ||
         dosesRef.current.find((d) => d.status === 'scheduled' || d.status === 'unconfirmed') ||
         null;
-      if (target && (actionId === 'taken' || actionId === 'not_taken')) {
-        handleAnswerDose(target.id, actionId);
+      if (target && (actionId === 'taken' || actionId === 'mark_taken' || actionId === 'not_taken')) {
+        handleAnswerDose(target.id, actionId === 'not_taken' ? 'not_taken' : 'taken');
       }
     });
 

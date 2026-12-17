@@ -218,6 +218,29 @@ export function IdleHomeScreen({
             )}
           </div>
 
+          {/* Patient Loading Animation Banner */}
+          {isLoadingStudent && (
+            <div className="mt-4 rounded-2xl bg-white border border-[#BFDBFE] shadow-[0_12px_32px_-8px_rgba(29,78,216,0.14)] px-5 py-4 flex items-center gap-4">
+              <div className="relative flex h-10 w-10 shrink-0 items-center justify-center">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-[#1D4ED8]/20 animate-ping" />
+                <span className="relative inline-flex h-8 w-8 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] items-center justify-center">
+                  <svg className="w-4 h-4 text-[#1D4ED8] animate-spin" viewBox="0 0 24 24" fill="none">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3.5" />
+                    <path className="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                  </svg>
+                </span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-semibold text-[#0F1B33]">
+                  Opening student chart... Please wait
+                </div>
+                <div className="text-[12px] text-[#6B7280] mt-0.5">
+                  Fetching profile, allergies, and recent clinic visits
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Autocomplete Dropdown */}
           {query.trim().length > 0 && (
             <div className="absolute top-[80px] left-0 right-0 bg-white rounded-2xl shadow-[0_20px_48px_-10px_rgba(15,27,51,0.14)] border border-black/[0.08] z-30 overflow-hidden divide-y divide-black/[0.04]">

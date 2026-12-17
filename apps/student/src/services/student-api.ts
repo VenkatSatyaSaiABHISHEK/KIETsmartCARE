@@ -525,14 +525,16 @@ export class StudentApi {
   ): Promise<void> {
     const session = await AuthService.getCurrentSession();
     const studentId = session?.user_id;
+    const rollNumber = session?.roll_number;
     const adherenceResponse = status === 'taken' ? 'taken' : status === 'taken_late' ? 'taken_late' : 'not_taken';
 
-    // 0. Update in-memory & local cache immediately
-    if (memoryCache.doses) {
-      memoryCache.doses = memoryCache.doses.map((d) =>
-        d.id === doseId ? { ...d, status: adherenceResponse } : d
+    // 0. Update in-memory & disk cache immediately (even when invoked from background)
+    const currentCached = memoryCache.doses || (rollNumber ? await getCached<DoseScheduleRecord[]>('doses', rollNumber) : null);
+    if (currentCached) {
+      const updated = currentCached.map((d) =>
+        d.id === doseId ? { ...d, status: adherenceResponse as any } : d
       );
-      setCached('doses', memoryCache.doses);
+      await setCached('doses', updated, rollNumber);
     }
 
     // 1. Direct Supabase dose_events insert for immediate cross-device sync

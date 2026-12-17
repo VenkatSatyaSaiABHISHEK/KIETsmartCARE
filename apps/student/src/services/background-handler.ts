@@ -38,10 +38,12 @@ export function registerBackgroundServices() {
       // Swiping / removing the notification from the tray automatically marks it as Taken
       if (type === EventType.DISMISSED && isDoseReminder && doseIds.length > 0) {
         await cancelFollowup();
-        for (const id of doseIds) {
-          await ReminderEngine.recordDoseResponse(id, 'taken');
-          StudentApi.submitDoseAnswer(id, 'taken').catch(() => {});
-        }
+        await Promise.all(
+          doseIds.map(async (id) => {
+            await ReminderEngine.recordDoseResponse(id, 'taken');
+            await StudentApi.submitDoseAnswer(id, 'taken').catch(() => {});
+          })
+        );
         return;
       }
 
@@ -52,20 +54,24 @@ export function registerBackgroundServices() {
             await cancelFollowup();
           } catch {}
 
-          for (const id of doseIds) {
-            await ReminderEngine.recordDoseResponse(id, 'taken');
-            StudentApi.submitDoseAnswer(id, 'taken').catch(() => {});
-          }
+          await Promise.all(
+            doseIds.map(async (id) => {
+              await ReminderEngine.recordDoseResponse(id, 'taken');
+              await StudentApi.submitDoseAnswer(id, 'taken').catch(() => {});
+            })
+          );
         } else if (pressActionId === 'not_taken') {
           try {
             if (notification?.id) await notifee.cancelNotification(notification.id);
             await cancelFollowup();
           } catch {}
 
-          for (const id of doseIds) {
-            await ReminderEngine.recordDoseResponse(id, 'not_taken');
-            StudentApi.submitDoseAnswer(id, 'not_taken').catch(() => {});
-          }
+          await Promise.all(
+            doseIds.map(async (id) => {
+              await ReminderEngine.recordDoseResponse(id, 'not_taken');
+              await StudentApi.submitDoseAnswer(id, 'not_taken').catch(() => {});
+            })
+          );
         }
       }
     });

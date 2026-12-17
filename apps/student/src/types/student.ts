@@ -54,6 +54,8 @@ export interface PrescriptionRecord {
   problem_category: string;
   start_date: string;
   end_date: string;
+  expires_at?: string;
+  is_expired?: boolean;
   is_active: boolean;
   medicines: {
     name: string;
