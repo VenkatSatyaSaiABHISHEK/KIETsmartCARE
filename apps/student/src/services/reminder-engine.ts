@@ -123,7 +123,7 @@ export class ReminderEngine {
       const displayName = studentName || 'Student';
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: 'KIET Smart Care',
+          title: 'KIET Healthcare',
           body: `Welcome ${displayName}! Your medicine reminders are synced.`,
           sound: 'default',
           priority: Notifications.AndroidNotificationPriority.HIGH,

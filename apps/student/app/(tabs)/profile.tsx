@@ -84,7 +84,7 @@ export default function ProfileScreen() {
     try {
       await Linking.openSettings();
     } catch {
-      Alert.alert('Settings', 'Please open Android Settings > Apps > KIET Smart Care.');
+      Alert.alert('Settings', 'Please open Android Settings > Apps > KIET Healthcare.');
     }
   };
 
@@ -428,11 +428,11 @@ export default function ProfileScreen() {
         <View style={styles.footerContainer}>
           <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
             <LogOut size={16} color="#DC2626" />
-            <Text style={styles.logoutBtnText}>Sign Out of KIET Smart Care</Text>
+            <Text style={styles.logoutBtnText}>Sign Out of KIET Healthcare</Text>
           </TouchableOpacity>
 
           <Text style={styles.buildInfoText}>
-            KIET Smart Care &bull; Institutional Medical Adherence Platform &bull; v1.0
+            KIET Healthcare &bull; Institutional Medical Adherence Platform &bull; v1.0
           </Text>
         </View>
       </ScrollView>

@@ -70,7 +70,7 @@ export default function ConsentScreen() {
           </View>
           <Text style={styles.title}>System Permissions & Privacy</Text>
           <Text style={styles.subtext}>
-            KIET Smart Care operates a closed-loop system ensuring you never miss a dose, even when offline or asleep.
+            KIET Healthcare operates a closed-loop system ensuring you never miss a dose, even when offline or asleep.
           </Text>
         </View>
 
@@ -123,7 +123,7 @@ export default function ConsentScreen() {
             {agreed && <Check size={16} color="#FFFFFF" strokeWidth={3} />}
           </View>
           <Text style={styles.checkboxLabel}>
-            I understand and authorize KIET Smart Care to schedule medical reminders and play audible chime alarms for my prescribed treatments.
+            I understand and authorize KIET Healthcare to schedule medical reminders and play audible chime reminders for my prescribed treatments.
           </Text>
         </TouchableOpacity>
 
