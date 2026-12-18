@@ -177,7 +177,7 @@ export default function PinLoginPage() {
                       Add Students
                     </span>
                     <span className="mt-1 text-[11px] leading-tight text-black/50 group-hover:text-black/70 transition-colors truncate">
-                      Form or Excel
+                      {studentStats.total > 0 ? `${studentStats.total} in DB` : "Upload Excel"}
                     </span>
                   </div>
                 </button>

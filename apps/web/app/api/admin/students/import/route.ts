@@ -175,7 +175,7 @@ export async function POST(req: NextRequest) {
               id: profileId,
               role: "student",
               full_name: record.name,
-              phone: record.phone,
+              phone: record.phone || null,
               status: "active",
             },
             { onConflict: "id" }
@@ -183,26 +183,39 @@ export async function POST(req: NextRequest) {
       }
 
       // 3. Upsert into students table
-      const { data: student, error: studentErr } = await supabase
+      const studentPayload: Record<string, any> = {
+        roll_number: record.roll_number,
+        name: record.name,
+        branch: record.branch || "",
+        year: record.year,
+        phone: record.phone || null,
+        gender: record.gender || null,
+        email: record.email || null,
+        residence_type: /host/i.test(record.residence_type) ? "hostler" : "day_scholar",
+        room_number: /host/i.test(record.residence_type) ? (record.room_number || null) : null,
+        emergency_contact: "+91-120-2983555",
+        status: "active",
+        profile_id: profileId,
+        updated_at: new Date().toISOString(),
+      };
+
+      let { data: student, error: studentErr } = await supabase
         .from("students")
-        .upsert(
-          {
-            roll_number: record.roll_number,
-            name: record.name,
-            branch: record.branch,
-            year: record.year,
-            phone: record.phone,
-            residence_type: /host/i.test(record.residence_type) ? "hostler" : "day_scholar",
-            room_number: /host/i.test(record.residence_type) ? (record.room_number || "B-101") : null,
-            emergency_contact: "+91-120-2983555",
-            status: "active",
-            profile_id: profileId,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "roll_number" }
-        )
+        .upsert(studentPayload, { onConflict: "roll_number" })
         .select("id, roll_number, name")
         .single();
+
+      if (studentErr && studentErr.code === "42703") {
+        // Fallback if gender / email columns are not yet added in remote Supabase
+        const { gender: _g, email: _e, ...fallbackPayload } = studentPayload;
+        const retry = await supabase
+          .from("students")
+          .upsert(fallbackPayload, { onConflict: "roll_number" })
+          .select("id, roll_number, name")
+          .single();
+        student = retry.data;
+        studentErr = retry.error;
+      }
 
       if (studentErr) {
         console.error("[BULK IMPORT] Student upsert error:", studentErr);

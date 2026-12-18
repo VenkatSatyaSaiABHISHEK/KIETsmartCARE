@@ -4,6 +4,8 @@ export interface ParsedStudentRow {
   roll_number: string;
   name: string;
   phone: string;
+  gender: string;
+  email: string;
   room_number: string;
   residence_type: "Hosteler" | "Day Scholar";
   year: number;
@@ -67,6 +69,8 @@ export function validateAndNormalizeStudentRows(rawRows: Record<string, any>[]):
     const rawRoll = findVal(["roll", "rollnumber", "rollno", "studentid", "id"]);
     const rawName = findVal(["name", "studentname", "fullname"]);
     const rawPhone = findVal(["phone", "mobile", "contact", "phonenumber", "studentphone"]);
+    const rawGender = findVal(["gender", "sex"]);
+    const rawEmail = findVal(["email", "emailid", "mail", "studentemail"]);
     const rawRoom = findVal(["room", "roomno", "roomnumber", "hostelroom"]);
     const rawResidence = findVal(["residence", "residencetype", "hostel", "hosteler", "dayscholar", "type"]);
     const rawYear = findVal(["year", "academicyear", "currentyear", "class"]);
@@ -103,37 +107,47 @@ export function validateAndNormalizeStudentRows(rawRows: Record<string, any>[]):
       return;
     }
 
-    // 3. Validate Phone Number (10 digits)
-    const phone = normalizePhone(rawPhone);
-    if (!phone) {
-      invalid.push({
-        row: rowNum,
-        raw: row,
-        reason: `Phone number "${rawPhone}" is invalid. Must be exactly 10 digits.`,
-      });
-      return;
-    }
+    // 3. Phone Number (optional — allow empty so admin can edit later; validate only if provided)
+    const phone = rawPhone ? normalizePhone(rawPhone) || "" : "";
+
+    // 3b. Gender (optional)
+    const gLower = rawGender.toLowerCase();
+    const gender = gLower.startsWith("m")
+      ? "Male"
+      : gLower.startsWith("f")
+      ? "Female"
+      : gLower.startsWith("o")
+      ? "Other"
+      : rawGender;
+
+    // 3c. Email ID (optional)
+    const email = rawEmail ? rawEmail.trim().toLowerCase() : "";
 
     // 4. Validate Year
     let year = parseInt(rawYear, 10);
     if (isNaN(year) || year < 1 || year > 4) {
-      year = 1; // Default to 1st year if unparseable
+      year = 1; // Default to 1st year if empty or unparseable
     }
 
-    // 5. Residence Type & Room Number
+    // 5. Residence Type & Room Number (allow empty Room Number)
     let residence_type: "Hosteler" | "Day Scholar" = "Hosteler";
-    if (/day/i.test(rawResidence) || /scholar/i.test(rawResidence) || !rawRoom || rawRoom === "-" || rawRoom.toLowerCase() === "na") {
-      residence_type = "Day Scholar";
+    if (!rawResidence || /day/i.test(rawResidence) || /scholar/i.test(rawResidence)) {
+      if (!rawRoom || rawRoom === "-" || rawRoom.toLowerCase() === "na") {
+        residence_type = "Day Scholar";
+      }
     }
-    const room_number = residence_type === "Hosteler" ? (rawRoom || "B-101") : "-";
+    const room_number =
+      residence_type === "Hosteler" ? (rawRoom && rawRoom !== "-" ? rawRoom : "") : "-";
 
-    // 6. Branch
-    const branch = rawBranch ? rawBranch.toUpperCase() : "CSE";
+    // 6. Branch (allow empty so it can be edited later)
+    const branch = rawBranch ? rawBranch.toUpperCase() : "";
 
     valid.push({
       roll_number,
       name: rawName,
       phone,
+      gender,
+      email,
       room_number,
       residence_type,
       year,
@@ -152,92 +166,112 @@ export function generateSampleExcelBuffer(): Buffer {
     {
       "Roll Number (10 Chars)": "24AB012001",
       "Student Name": "Aarav Sharma",
-      "Phone Number": "9876500001",
-      "Room Number": "B-214",
-      "Residence Type": "Hosteler",
-      "Year": 1,
       "Branch": "CSE",
+      "Year": 1,
+      "Residence Type": "Hosteler",
+      "Room Number": "B-214",
+      "Phone Number": "9876500001",
+      "Gender": "Male",
+      "Email ID": "24ab012001@kiet.edu",
     },
     {
       "Roll Number (10 Chars)": "24AB012002",
       "Student Name": "Sneha Patel",
-      "Phone Number": "9876500002",
-      "Room Number": "G-102",
-      "Residence Type": "Hosteler",
-      "Year": 1,
       "Branch": "ECE",
+      "Year": 1,
+      "Residence Type": "Hosteler",
+      "Room Number": "G-102",
+      "Phone Number": "9876500002",
+      "Gender": "Female",
+      "Email ID": "24ab012002@kiet.edu",
     },
     {
       "Roll Number (10 Chars)": "24AB012003",
       "Student Name": "Rohan Verma",
-      "Phone Number": "9876500003",
-      "Room Number": "-",
-      "Residence Type": "Day Scholar",
-      "Year": 1,
       "Branch": "IT",
+      "Year": 1,
+      "Residence Type": "Day Scholar",
+      "Room Number": "-",
+      "Phone Number": "9876500003",
+      "Gender": "Male",
+      "Email ID": "24ab012003@kiet.edu",
     },
     {
       "Roll Number (10 Chars)": "24AB012004",
       "Student Name": "Priya Nair",
-      "Phone Number": "9876500004",
-      "Room Number": "G-205",
-      "Residence Type": "Hosteler",
-      "Year": 2,
       "Branch": "CSE",
+      "Year": 2,
+      "Residence Type": "Hosteler",
+      "Room Number": "G-205",
+      "Phone Number": "9876500004",
+      "Gender": "Female",
+      "Email ID": "24ab012004@kiet.edu",
     },
     {
       "Roll Number (10 Chars)": "24AB012005",
       "Student Name": "Kabir Singh",
-      "Phone Number": "9876500005",
-      "Room Number": "B-301",
-      "Residence Type": "Hosteler",
-      "Year": 2,
       "Branch": "ME",
+      "Year": 2,
+      "Residence Type": "Hosteler",
+      "Room Number": "B-301",
+      "Phone Number": "9876500005",
+      "Gender": "Male",
+      "Email ID": "24ab012005@kiet.edu",
     },
     {
       "Roll Number (10 Chars)": "24AB012006",
       "Student Name": "Ananya Reddy",
-      "Phone Number": "9876500006",
-      "Room Number": "-",
-      "Residence Type": "Day Scholar",
-      "Year": 2,
       "Branch": "CSE",
+      "Year": 2,
+      "Residence Type": "Day Scholar",
+      "Room Number": "-",
+      "Phone Number": "9876500006",
+      "Gender": "Female",
+      "Email ID": "24ab012006@kiet.edu",
     },
     {
       "Roll Number (10 Chars)": "24AB012007",
       "Student Name": "Manish Tyagi",
-      "Phone Number": "9876500007",
-      "Room Number": "B-110",
-      "Residence Type": "Hosteler",
-      "Year": 3,
       "Branch": "EE",
+      "Year": 3,
+      "Residence Type": "Hosteler",
+      "Room Number": "B-110",
+      "Phone Number": "9876500007",
+      "Gender": "Male",
+      "Email ID": "24ab012007@kiet.edu",
     },
     {
       "Roll Number (10 Chars)": "24AB012008",
       "Student Name": "Rahul Gupta",
-      "Phone Number": "9876500008",
-      "Room Number": "-",
-      "Residence Type": "Day Scholar",
-      "Year": 3,
       "Branch": "IT",
+      "Year": 3,
+      "Residence Type": "Day Scholar",
+      "Room Number": "-",
+      "Phone Number": "9876500008",
+      "Gender": "Male",
+      "Email ID": "24ab012008@kiet.edu",
     },
     {
       "Roll Number (10 Chars)": "24AB012009",
       "Student Name": "Pooja Mishra",
-      "Phone Number": "9876500009",
-      "Room Number": "G-312",
-      "Residence Type": "Hosteler",
-      "Year": 4,
       "Branch": "CSE",
+      "Year": 4,
+      "Residence Type": "Hosteler",
+      "Room Number": "G-312",
+      "Phone Number": "9876500009",
+      "Gender": "Female",
+      "Email ID": "24ab012009@kiet.edu",
     },
     {
       "Roll Number (10 Chars)": "24AB012010",
       "Student Name": "Vikram Malhotra",
-      "Phone Number": "9876500010",
-      "Room Number": "B-408",
-      "Residence Type": "Hosteler",
-      "Year": 4,
       "Branch": "ECE",
+      "Year": 4,
+      "Residence Type": "Hosteler",
+      "Room Number": "B-408",
+      "Phone Number": "9876500010",
+      "Gender": "Male",
+      "Email ID": "24ab012010@kiet.edu",
     },
   ];
 

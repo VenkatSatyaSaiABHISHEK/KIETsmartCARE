@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateTemporaryPassword } from "@/lib/admin/service";
+import { PinAuthService } from "@/lib/auth/pin-service";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +29,58 @@ async function getStudentStats(supabase: ReturnType<typeof createAdminClient>) {
   return { total: rows.length, hostlers, dayScholars };
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const { searchParams } = new URL(req.url);
+    const wantsList = searchParams.get("list") === "1";
+
     const supabase = createAdminClient();
     const stats = await getStudentStats(supabase);
-    return NextResponse.json(stats);
+
+    if (!wantsList) {
+      return NextResponse.json(stats);
+    }
+
+    // Security: require valid Admin PIN session cookie to view student records
+    const sessionToken = req.cookies.get("kiet_session")?.value;
+    const payload = sessionToken ? PinAuthService.verifySessionToken(sessionToken) : null;
+    if (!payload || payload.role !== "admin") {
+      return NextResponse.json(
+        { error: "Admin PIN required to view student data." },
+        { status: 401 }
+      );
+    }
+
+    let { data: students, error } = await supabase
+      .from("students")
+      .select("id, roll_number, name, branch, year, residence_type, room_number, phone, gender, email, created_at")
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+      .limit(500);
+
+    if (error && error.code === "42703") {
+      // Fallback if gender / email / residence_type / room_number columns are not yet present
+      const fallback = await supabase
+        .from("students")
+        .select("id, roll_number, name, branch, year, phone, created_at")
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(500);
+      students = (fallback.data || []).map((s: any) => ({
+        ...s,
+        residence_type: null,
+        room_number: null,
+        gender: null,
+        email: null,
+      }));
+      error = fallback.error;
+    }
+
+    if (error) {
+      return NextResponse.json({ ...stats, students: [], error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ ...stats, students: students || [] });
   } catch (err: any) {
     return NextResponse.json(
       { total: 0, hostlers: 0, dayScholars: 0, error: err?.message },
@@ -44,10 +92,13 @@ export async function GET() {
 interface QuickStudentInput {
   name: string;
   roll_number: string;
-  branch: string;
-  year: number;
+  branch?: string;
+  year?: number;
   residence_type?: "day_scholar" | "hostler";
   room_number?: string;
+  phone?: string;
+  gender?: string;
+  email?: string;
 }
 
 export async function POST(req: NextRequest) {
@@ -75,9 +126,20 @@ export async function POST(req: NextRequest) {
       const year = Number(item.year) || 1;
       const residenceType = item.residence_type === "hostler" ? "hostler" : "day_scholar";
       const roomNumber = residenceType === "hostler" ? (item.room_number || "").trim() || null : null;
+      const cleanPhoneDigits = (item.phone || "").toString().replace(/\D/g, "");
+      const phone =
+        cleanPhoneDigits.length === 12 && cleanPhoneDigits.startsWith("91")
+          ? cleanPhoneDigits.slice(2)
+          : cleanPhoneDigits.length === 10
+          ? cleanPhoneDigits
+          : (item.phone || "").trim() || null;
+      const rawGender = (item.gender || "").trim();
+      const gender = rawGender || null;
+      const rawEmail = (item.email || "").trim().toLowerCase();
+      const email = rawEmail || null;
 
-      if (!name || !cleanRoll || !branch) {
-        errors.push(`Missing name, roll number, or branch for "${cleanRoll || name || "row"}"`);
+      if (!name || !cleanRoll) {
+        errors.push(`Missing name or roll number for "${cleanRoll || name || "row"}"`);
         continue;
       }
 
@@ -125,6 +187,7 @@ export async function POST(req: NextRequest) {
           id: authUserId,
           role: "student",
           full_name: name,
+          phone,
           status: "active",
         },
         { onConflict: "id" }
@@ -138,6 +201,9 @@ export async function POST(req: NextRequest) {
           name,
           branch,
           year: Math.min(4, Math.max(1, year)),
+          phone,
+          gender,
+          email,
           residence_type: residenceType,
           room_number: roomNumber,
           allergies: [],
@@ -147,7 +213,7 @@ export async function POST(req: NextRequest) {
         .single();
 
       if (insertErr && insertErr.code === "42703") {
-        // Fallback if residence_type/room_number columns are absent
+        // Fallback if email / gender / residence_type / room_number columns are absent
         const res = await supabase
           .from("students")
           .insert({
@@ -156,13 +222,36 @@ export async function POST(req: NextRequest) {
             name,
             branch,
             year: Math.min(4, Math.max(1, year)),
+            phone,
+            residence_type: residenceType,
+            room_number: roomNumber,
             allergies: [],
             status: "active",
           })
           .select("id")
           .single();
-        insertedStudent = res.data;
-        insertErr = res.error;
+
+        if (res.error && res.error.code === "42703") {
+          const basicRes = await supabase
+            .from("students")
+            .insert({
+              profile_id: authUserId,
+              roll_number: cleanRoll,
+              name,
+              branch,
+              year: Math.min(4, Math.max(1, year)),
+              phone,
+              allergies: [],
+              status: "active",
+            })
+            .select("id")
+            .single();
+          insertedStudent = basicRes.data;
+          insertErr = basicRes.error;
+        } else {
+          insertedStudent = res.data;
+          insertErr = res.error;
+        }
       }
 
       if (insertErr || !insertedStudent) {

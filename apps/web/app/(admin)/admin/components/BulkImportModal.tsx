@@ -126,7 +126,7 @@ export function BulkImportModal({ isOpen, onClose, onSuccess }: BulkImportModalP
               Download 10-Student Sample (.xlsx)
             </Button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-[#475569]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-[#475569]">
             <div className="p-2 bg-white rounded border border-[#E2E8F0]">
               <span className="font-bold text-[#0F172A]">Roll Number:</span> 10 chars (auto-uppercase)
             </div>
@@ -134,7 +134,7 @@ export function BulkImportModal({ isOpen, onClose, onSuccess }: BulkImportModalP
               <span className="font-bold text-[#0F172A]">Student Name:</span> Full legal name
             </div>
             <div className="p-2 bg-white rounded border border-[#E2E8F0]">
-              <span className="font-bold text-[#0F172A]">Phone:</span> 10-digit mobile
+              <span className="font-bold text-[#0F172A]">Branch / Year:</span> Optional (editable later)
             </div>
             <div className="p-2 bg-white rounded border border-[#E2E8F0]">
               <span className="font-bold text-[#0F172A]">Residence:</span> Hosteler / Day Scholar
@@ -143,7 +143,13 @@ export function BulkImportModal({ isOpen, onClose, onSuccess }: BulkImportModalP
               <span className="font-bold text-[#0F172A]">Room Number:</span> e.g. B-214 or (-)
             </div>
             <div className="p-2 bg-white rounded border border-[#E2E8F0]">
-              <span className="font-bold text-[#0F172A]">Year:</span> 1, 2, 3, or 4
+              <span className="font-bold text-[#0F172A]">Phone Number:</span> Optional 10-digit mobile
+            </div>
+            <div className="p-2 bg-white rounded border border-[#E2E8F0]">
+              <span className="font-bold text-[#0F172A]">Gender:</span> Optional (Male / Female / Other)
+            </div>
+            <div className="p-2 bg-white rounded border border-[#E2E8F0]">
+              <span className="font-bold text-[#0F172A]">Email ID:</span> Optional student email
             </div>
           </div>
           <div className="text-[11px] text-[#059669] font-medium">

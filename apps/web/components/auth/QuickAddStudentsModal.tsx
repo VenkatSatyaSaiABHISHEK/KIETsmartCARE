@@ -2,10 +2,25 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import * as XLSX from "xlsx";
-import { ArrowLeft, Plus, Trash2, Users, Sparkles, CheckCircle2, FileSpreadsheet, Download, UploadCloud } from "lucide-react";
+import {
+  ArrowLeft,
+  Plus,
+  Trash2,
+  Users,
+  Sparkles,
+  CheckCircle2,
+  FileSpreadsheet,
+  Download,
+  UploadCloud,
+  Lock,
+  Unlock,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
 
 const BRANCHES = ["AIDS", "CSC", "CSM", "CAI", "CSD"] as const;
 const YEARS = [1, 2, 3, 4] as const;
+const GENDERS = ["Male", "Female", "Other"] as const;
 
 interface StudentDraft {
   id: string;
@@ -15,6 +30,9 @@ interface StudentDraft {
   year: number;
   residence_type: "day_scholar" | "hostler";
   room_number: string;
+  phone: string;
+  gender: string;
+  email: string;
 }
 
 interface QuickAddStudentsModalProps {
@@ -33,6 +51,9 @@ function makeEmptyRow(branch = "AIDS", year = 1, residence: "day_scholar" | "hos
     year,
     residence_type: residence,
     room_number: "",
+    phone: "",
+    gender: "",
+    email: "",
   };
 }
 
@@ -42,8 +63,35 @@ export function QuickAddStudentsModal({
   stats,
   onAdded,
 }: QuickAddStudentsModalProps) {
-  const [mode, setMode] = useState<"manual" | "auto" | "excel">("manual");
+  const [mode, setMode] = useState<"excel" | "manual" | "auto">("excel");
   const [excelFileName, setExcelFileName] = useState<string | null>(null);
+  const [excelUploadSummary, setExcelUploadSummary] = useState<{
+    fileName: string;
+    totalInFile: number;
+    addedCount: number;
+    skippedCount: number;
+    errorCount: number;
+    totalInDb: number;
+  } | null>(null);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
+  const [adminPin, setAdminPin] = useState("");
+  const [adminPinError, setAdminPinError] = useState<string | null>(null);
+  const [isVerifyingPin, setIsVerifyingPin] = useState(false);
+  const [dbStudents, setDbStudents] = useState<
+    Array<{
+      id: string;
+      roll_number: string;
+      name: string;
+      branch: string;
+      year: number;
+      residence_type?: string | null;
+      room_number?: string | null;
+      phone?: string | null;
+      gender?: string | null;
+      email?: string | null;
+    }>
+  >([]);
+  const [dbSearch, setDbSearch] = useState("");
   const [excelStudents, setExcelStudents] = useState<
     Array<{
       name: string;
@@ -52,6 +100,9 @@ export function QuickAddStudentsModal({
       year: number;
       residence_type: "day_scholar" | "hostler";
       room_number: string;
+      phone: string;
+      gender: string;
+      email: string;
     }>
   >([]);
   const [rows, setRows] = useState<StudentDraft[]>([makeEmptyRow()]);
@@ -70,6 +121,65 @@ export function QuickAddStudentsModal({
       return () => clearTimeout(t);
     }
   }, [feedback]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setIsAdminUnlocked(false);
+      setAdminPin("");
+      setAdminPinError(null);
+      setDbStudents([]);
+      setDbSearch("");
+    }
+  }, [isOpen]);
+
+  const fetchAdminStudents = async () => {
+    const res = await fetch("/api/students/quick-add?list=1", { cache: "no-store" });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || "Admin PIN required.");
+    }
+    const data = await res.json();
+    if (Array.isArray(data.students)) {
+      setDbStudents(data.students);
+    }
+    if (typeof data.total === "number") {
+      onAdded({
+        total: data.total,
+        hostlers: data.hostlers || 0,
+        dayScholars: data.dayScholars || 0,
+      });
+    }
+  };
+
+  const handleUnlockStudents = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPin = adminPin.trim();
+    if (!/^\d{8}$/.test(cleanPin)) {
+      setAdminPinError("Enter the 8-digit Admin PIN.");
+      return;
+    }
+    setIsVerifyingPin(true);
+    setAdminPinError(null);
+    try {
+      const res = await fetch("/api/auth/pin-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "admin", pin: cleanPin }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setAdminPinError(data.error || "Incorrect Admin PIN.");
+        return;
+      }
+      await fetchAdminStudents();
+      setIsAdminUnlocked(true);
+      setAdminPin("");
+    } catch (err: any) {
+      setAdminPinError(err?.message || "Failed to verify Admin PIN.");
+    } finally {
+      setIsVerifyingPin(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -258,8 +368,23 @@ export function QuickAddStudentsModal({
           </div>
         </div>
 
-        {/* Mode Switcher */}
+        {/* Mode Switcher — Upload Excel is first/default */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setMode("excel");
+              setFeedback(null);
+            }}
+            className={`h-8 px-3.5 rounded-lg text-[12px] font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
+              mode === "excel"
+                ? "bg-[#1F1E1D] text-white border-[#1F1E1D]"
+                : "bg-white text-[#1F1E1D] border-black/10 hover:bg-neutral-50"
+            }`}
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>Upload Excel</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -273,7 +398,7 @@ export function QuickAddStudentsModal({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Add Students</span>
+            <span>Manual Entry</span>
           </button>
           <button
             type="button"
@@ -288,22 +413,7 @@ export function QuickAddStudentsModal({
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Auto Add Students</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("excel");
-              setFeedback(null);
-            }}
-            className={`h-8 px-3.5 rounded-lg text-[12px] font-medium flex items-center gap-1.5 border transition-colors cursor-pointer ${
-              mode === "excel"
-                ? "bg-[#1F1E1D] text-white border-[#1F1E1D]"
-                : "bg-white text-[#1F1E1D] border-black/10 hover:bg-neutral-50"
-            }`}
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            <span>Import Excel</span>
+            <span>Auto Add</span>
           </button>
         </div>
       </header>
@@ -475,6 +585,55 @@ export function QuickAddStudentsModal({
                       </div>
                     )}
                   </div>
+
+                  {/* Phone Number, Gender & Email ID */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666664] mb-1.5">
+                        Phone Number (Optional)
+                      </label>
+                      <input
+                        type="tel"
+                        placeholder="10-digit mobile number"
+                        value={row.phone}
+                        onChange={(e) => updateRow(idx, { phone: e.target.value })}
+                        className="w-full h-9 px-3.5 rounded-lg border border-black/10 bg-[#FAF9F5]/60 text-[13px] text-[#1F1E1D] focus:outline-none focus:bg-white focus:border-black"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666664] mb-1.5">
+                        Email ID (Optional)
+                      </label>
+                      <input
+                        type="email"
+                        placeholder="student@kiet.edu"
+                        value={row.email}
+                        onChange={(e) => updateRow(idx, { email: e.target.value })}
+                        className="w-full h-9 px-3.5 rounded-lg border border-black/10 bg-[#FAF9F5]/60 text-[13px] text-[#1F1E1D] focus:outline-none focus:bg-white focus:border-black"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#666664] mb-1.5">
+                        Gender (Optional)
+                      </label>
+                      <div className="flex gap-1.5">
+                        {GENDERS.map((g) => (
+                          <button
+                            key={g}
+                            type="button"
+                            onClick={() => updateRow(idx, { gender: row.gender === g ? "" : g })}
+                            className={`h-9 px-3 rounded-lg text-[12px] font-medium border cursor-pointer transition-colors ${
+                              row.gender === g
+                                ? "bg-[#1F1E1D] text-white border-[#1F1E1D]"
+                                : "bg-white text-[#1F1E1D] border-black/10 hover:bg-neutral-50"
+                            }`}
+                          >
+                            {g}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               ))}
 
@@ -599,6 +758,9 @@ export function QuickAddStudentsModal({
                           Year: 2,
                           "Residence Type": "day_scholar",
                           "Room Number": "",
+                          "Phone Number": "9876543210",
+                          Gender: "Male",
+                          "Email ID": "23b21a4501@kiet.edu",
                         },
                         {
                           "Roll Number": "23B21A4502",
@@ -607,6 +769,9 @@ export function QuickAddStudentsModal({
                           Year: 2,
                           "Residence Type": "hostler",
                           "Room Number": "B-204",
+                          "Phone Number": "9876543211",
+                          Gender: "Female",
+                          "Email ID": "23b21a4502@kiet.edu",
                         },
                       ];
                       const ws = XLSX.utils.json_to_sheet(sample);
@@ -617,6 +782,9 @@ export function QuickAddStudentsModal({
                         { wch: 8 },
                         { wch: 16 },
                         { wch: 14 },
+                        { wch: 15 },
+                        { wch: 12 },
+                        { wch: 24 },
                       ];
                       const wb = XLSX.utils.book_new();
                       XLSX.utils.book_append_sheet(wb, ws, "Students");
@@ -628,17 +796,20 @@ export function QuickAddStudentsModal({
                     <span>Download Template</span>
                   </button>
 
-                  <label className="h-9 px-4 rounded-xl bg-[#1F1E1D] text-white text-[12px] font-semibold hover:bg-black inline-flex items-center gap-1.5 cursor-pointer">
+                  <label className={`h-9 px-4 rounded-xl bg-[#1F1E1D] text-white text-[12px] font-semibold hover:bg-black inline-flex items-center gap-1.5 cursor-pointer ${isSubmitting ? "opacity-60 pointer-events-none" : ""}`}>
                     <UploadCloud className="w-3.5 h-3.5" />
-                    <span>Upload Excel</span>
+                    <span>{isSubmitting ? "Uploading to DB..." : "Upload Excel"}</span>
                     <input
                       type="file"
                       accept=".xlsx,.xls,.csv"
+                      disabled={isSubmitting}
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
                         setFeedback(null);
+                        setExcelUploadSummary(null);
                         setExcelFileName(file.name);
+                        setIsSubmitting(true);
                         try {
                           const buf = await file.arrayBuffer();
                           const wb = XLSX.read(buf, { type: "array" });
@@ -654,32 +825,94 @@ export function QuickAddStudentsModal({
                             const yearKey = findCol(/^(year|yr)$/i);
                             const resKey = findCol(/^(residence|residence.?type|type|hostel)$/i);
                             const roomKey = findCol(/^(room|room.?number|room.?no)$/i);
+                            const phoneKey = findCol(/^(phone|phone.?number|mobile|mob|contact)$/i);
+                            const genderKey = findCol(/^(gender|sex)$/i);
+                            const emailKey = findCol(/^(email|email.?id|e.?mail|mail)$/i);
 
                             const roll = String(r[rollKey] ?? "").trim().toUpperCase();
                             const name = String(r[nameKey] ?? "").trim();
                             if (!roll || !name) continue;
 
-                            const rawRes = resKey ? String(r[resKey] ?? "").trim().toLowerCase() : "day_scholar";
+                            const rawRes = resKey ? String(r[resKey] ?? "").trim().toLowerCase() : "";
                             const isHostler = rawRes.includes("hostel") || rawRes === "hostler";
+                            const rawGender = genderKey ? String(r[genderKey] ?? "").trim() : "";
+                            const gLower = rawGender.toLowerCase();
+                            const normalizedGender = !rawGender
+                              ? ""
+                              : gLower.startsWith("m")
+                              ? "Male"
+                              : gLower.startsWith("f")
+                              ? "Female"
+                              : gLower.startsWith("o")
+                              ? "Other"
+                              : rawGender;
+
+                            const rawPhone = phoneKey ? String(r[phoneKey] ?? "").trim() : "";
+                            const rawEmail = emailKey ? String(r[emailKey] ?? "").trim().toLowerCase() : "";
+
                             parsed.push({
                               roll_number: roll,
                               name,
-                              branch: (branchKey ? String(r[branchKey] ?? "AIDS") : "AIDS").trim().toUpperCase() || "AIDS",
-                              year: Number(yearKey ? r[yearKey] : 1) || 1,
+                              branch: (branchKey ? String(r[branchKey] ?? "") : "").trim().toUpperCase(),
+                              year: Number(yearKey && r[yearKey] ? r[yearKey] : 1) || 1,
                               residence_type: isHostler ? "hostler" : "day_scholar",
                               room_number: isHostler && roomKey ? String(r[roomKey] ?? "").trim() : "",
+                              phone: rawPhone,
+                              gender: normalizedGender,
+                              email: rawEmail,
                             });
                           }
                           if (parsed.length === 0) {
                             setFeedback({ type: "error", text: "No valid student rows found. Use Roll Number and Name columns." });
                             setExcelStudents([]);
                           } else {
-                            setExcelStudents(parsed);
+                            // Upload directly to the student database on file selection
+                            const res = await fetch("/api/students/quick-add", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ students: parsed }),
+                            });
+                            const data = await res.json();
+                            if (data.stats) onAdded(data.stats);
+
+                            const addedCount = Number(data.addedCount || 0);
+                            const skippedCount = Array.isArray(data.skippedRolls) ? data.skippedRolls.length : 0;
+                            const errorCount = Array.isArray(data.errors) ? data.errors.length : 0;
+                            const totalInDb = Number(data.stats?.total ?? stats.total);
+
+                            setExcelUploadSummary({
+                              fileName: file.name,
+                              totalInFile: parsed.length,
+                              addedCount,
+                              skippedCount,
+                              errorCount,
+                              totalInDb,
+                            });
+                            setExcelStudents([]);
+
+                            if (addedCount > 0) {
+                              setFeedback({
+                                type: "success",
+                                text: `Uploaded directly to database: ${addedCount} student${addedCount === 1 ? "" : "s"} added from ${file.name}${skippedCount > 0 ? ` (${skippedCount} already existed)` : ""}.`,
+                              });
+                              if (isAdminUnlocked) {
+                                fetchAdminStudents().catch(() => {});
+                              }
+                            } else {
+                              setFeedback({
+                                type: "error",
+                                text:
+                                  skippedCount > 0
+                                    ? `All ${skippedCount} students from ${file.name} were already in the database.`
+                                    : data.errors?.[0] || data.error || "Could not upload students.",
+                              });
+                            }
                           }
                         } catch (err: any) {
-                          setFeedback({ type: "error", text: err?.message || "Failed to read Excel file." });
+                          setFeedback({ type: "error", text: err?.message || "Failed to upload Excel file." });
                           setExcelStudents([]);
                         } finally {
+                          setIsSubmitting(false);
                           e.target.value = "";
                         }
                       }}
@@ -689,76 +922,167 @@ export function QuickAddStudentsModal({
                 </div>
               </div>
 
-              {excelStudents.length > 0 && (
-                <div className="p-4 rounded-xl bg-[#FAF9F5] border border-black/10 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="text-[13px] text-[#1F1E1D]">
-                      <strong>{excelFileName}</strong> &bull;{" "}
-                      <span className="text-emerald-700 font-semibold">
-                        {excelStudents.length} student{excelStudents.length === 1 ? "" : "s"} ready to import
-                      </span>
+              {excelUploadSummary && (
+                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[13px] font-semibold text-emerald-950">
+                      Excel Upload Summary &bull; {excelUploadSummary.fileName}
                     </div>
-                    <button
-                      type="button"
-                      disabled={isSubmitting}
-                      onClick={async () => {
-                        setIsSubmitting(true);
-                        setFeedback(null);
-                        try {
-                          const res = await fetch("/api/students/quick-add", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ students: excelStudents }),
-                          });
-                          const data = await res.json();
-                          if (data.stats) onAdded(data.stats);
-                          if (data.addedCount > 0) {
-                            const skippedMsg =
-                              data.skippedRolls?.length > 0
-                                ? ` (Skipped existing: ${data.skippedRolls.length})`
-                                : "";
-                            setFeedback({
-                              type: "success",
-                              text: `Imported ${data.addedCount} student${data.addedCount > 1 ? "s" : ""}${skippedMsg}.`,
-                            });
-                            setExcelStudents([]);
-                            setExcelFileName(null);
-                          } else {
-                            setFeedback({
-                              type: "error",
-                              text:
-                                data.skippedRolls?.length > 0
-                                  ? `All ${data.skippedRolls.length} students were already registered.`
-                                  : data.errors?.[0] || data.error || "Could not import students.",
-                            });
-                          }
-                        } catch {
-                          setFeedback({ type: "error", text: "Network error while importing Excel." });
-                        } finally {
-                          setIsSubmitting(false);
-                        }
-                      }}
-                      className="h-9 px-5 rounded-xl bg-emerald-700 text-white text-[13px] font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
-                    >
-                      {isSubmitting ? "Importing..." : `Import ${excelStudents.length} Students`}
-                    </button>
+                    <span className="text-[11px] font-medium text-emerald-800">
+                      {excelUploadSummary.totalInFile} row{excelUploadSummary.totalInFile === 1 ? "" : "s"} read
+                    </span>
                   </div>
-
-                  <div className="max-h-52 overflow-y-auto rounded-lg border border-black/10 bg-white divide-y divide-black/5">
-                    {excelStudents.slice(0, 100).map((s, idx) => (
-                      <div key={`${s.roll_number}-${idx}`} className="px-3.5 py-2 flex items-center justify-between text-[12px]">
-                        <div>
-                          <span className="font-semibold text-[#1F1E1D]">{s.name}</span>
-                          <span className="text-[#666664] ml-2 font-mono">{s.roll_number}</span>
-                        </div>
-                        <span className="text-[11px] text-[#666664]">
-                          {s.branch} &bull; Y{s.year} &bull; {s.residence_type === "hostler" ? `Hostler (${s.room_number || "-"})` : "Day"}
-                        </span>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-lg bg-white border border-emerald-200/80 py-2 px-3">
+                      <div className="text-[16px] font-bold text-emerald-700 font-mono">
+                        {excelUploadSummary.addedCount}
                       </div>
-                    ))}
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-900/70">
+                        Added from Excel
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-black/10 py-2 px-3">
+                      <div className="text-[16px] font-bold text-[#1F1E1D] font-mono">
+                        {excelUploadSummary.skippedCount}
+                      </div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#666664]">
+                        Already in DB
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-black/10 py-2 px-3">
+                      <div className="text-[16px] font-bold text-[#1F1E1D] font-mono">
+                        {excelUploadSummary.totalInDb}
+                      </div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#666664]">
+                        Total Students
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
+
+              {/* Admin-PIN Protected Student Database View */}
+              <div className="pt-3 border-t border-black/[0.08] space-y-3">
+                {!isAdminUnlocked ? (
+                  <form
+                    onSubmit={handleUnlockStudents}
+                    className="p-4 rounded-xl bg-[#FAF9F5] border border-black/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-black/[0.05] flex items-center justify-center text-[#1F1E1D] shrink-0">
+                        <Lock className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-[13px] font-semibold text-[#1F1E1D]">
+                          View Uploaded Student Data
+                        </div>
+                        <div className="text-[11px] text-[#666664]">
+                          Protected for student privacy. Enter 8-digit Admin PIN to view records.
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={8}
+                        placeholder="8-digit Admin PIN"
+                        value={adminPin}
+                        onChange={(e) => {
+                          setAdminPin(e.target.value.replace(/\D/g, "").slice(0, 8));
+                          if (adminPinError) setAdminPinError(null);
+                        }}
+                        className="h-9 w-40 px-3 rounded-xl border border-black/15 bg-white text-[13px] font-mono text-[#1F1E1D] focus:outline-none focus:border-black"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isVerifyingPin}
+                        className="h-9 px-4 rounded-xl bg-[#1F1E1D] text-white text-[12px] font-semibold hover:bg-black disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Unlock className="w-3.5 h-3.5" />
+                        <span>{isVerifyingPin ? "Checking..." : "Unlock"}</span>
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="p-4 rounded-xl bg-[#FAF9F5] border border-black/10 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-[13px] font-semibold text-[#1F1E1D]">
+                        <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                        <span>Student Database ({dbStudents.length})</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-[#666664] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            placeholder="Search roll, name, phone..."
+                            value={dbSearch}
+                            onChange={(e) => setDbSearch(e.target.value)}
+                            className="h-8 pl-8 pr-3 rounded-lg border border-black/10 bg-white text-[12px] text-[#1F1E1D] focus:outline-none focus:border-black"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAdminUnlocked(false);
+                            setDbStudents([]);
+                            setDbSearch("");
+                          }}
+                          className="h-8 px-3 rounded-lg border border-black/10 bg-white text-[11px] font-semibold text-[#1F1E1D] hover:bg-neutral-50 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Lock className="w-3 h-3" />
+                          <span>Lock</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="max-h-64 overflow-y-auto rounded-lg border border-black/10 bg-white divide-y divide-black/5">
+                      {dbStudents
+                        .filter((s) => {
+                          const q = dbSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            s.roll_number?.toLowerCase().includes(q) ||
+                            s.name?.toLowerCase().includes(q) ||
+                            s.phone?.includes(q) ||
+                            s.email?.toLowerCase().includes(q) ||
+                            s.branch?.toLowerCase().includes(q)
+                          );
+                        })
+                        .slice(0, 150)
+                        .map((s) => (
+                          <div
+                            key={s.id}
+                            className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px]"
+                          >
+                            <div>
+                              <span className="font-semibold text-[#1F1E1D]">{s.name}</span>
+                              <span className="text-[#666664] ml-2 font-mono">{s.roll_number}</span>
+                            </div>
+                            <div className="text-[11px] text-[#666664] flex flex-wrap items-center gap-2">
+                              <span>{s.branch || "—"}</span>
+                              <span>&bull; Y{s.year}</span>
+                              <span>
+                                &bull;{" "}
+                                {s.residence_type === "hostler"
+                                  ? `Hostler${s.room_number ? ` (${s.room_number})` : ""}`
+                                  : "Day Scholar"}
+                              </span>
+                              <span>&bull; {s.phone || "No phone"}</span>
+                              <span>&bull; {s.gender || "—"}</span>
+                              <span>&bull; {s.email || "No email"}</span>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                {adminPinError && (
+                  <div className="text-[12px] text-rose-700 font-medium">{adminPinError}</div>
+                )}
+              </div>
             </div>
           )}
 
