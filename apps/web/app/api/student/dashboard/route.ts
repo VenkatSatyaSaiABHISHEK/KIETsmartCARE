@@ -232,7 +232,10 @@ export async function GET(req: NextRequest) {
       const doseStr = d.visit_medications?.dose || (d.tablets ? `${d.tablets} tablet` : "1 tablet");
 
       const latestEvent = d.dose_events && d.dose_events.length > 0 ? d.dose_events[0] : null;
-      const status = latestEvent?.response || "scheduled";
+      let status = latestEvent?.response || "scheduled";
+      if (status === "scheduled" && scheduledDate.getTime() + 15 * 60 * 1000 < nowMs) {
+        status = "not_taken";
+      }
 
       return {
         id: d.id,

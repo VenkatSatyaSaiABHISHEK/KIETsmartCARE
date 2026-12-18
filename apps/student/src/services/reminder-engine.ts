@@ -27,6 +27,7 @@ export const DOSE_NOTIFICATION_CATEGORY = 'DOSE_REMINDER_ACTIONS';
 
 export class ReminderEngine {
   private static isInitialized = false;
+  private static lastScheduleSignature = '';
 
   /**
    * Initialize notification channels with 5s chime sound, distinct double-pulse vibration, and Taken/Not Taken actions
@@ -136,8 +137,30 @@ export class ReminderEngine {
     }
   }
 
+  static async sendNewPrescriptionNotification(
+    medNames: string,
+    daysCount: number
+  ): Promise<void> {
+    try {
+      await this.init();
+      const dayLabel = daysCount === 1 ? '1 day' : `${daysCount} days`;
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'New Medicine Prescribed',
+          body: `${medNames} set for ${dayLabel}. Your dose reminders are scheduled.`,
+          sound: 'default',
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          data: { type: 'NEW_PRESCRIPTION_INFO' },
+        },
+        trigger: null,
+      });
+    } catch (e) {
+      console.warn('New prescription notification error:', e);
+    }
+  }
+
   /**
-   * Sync schedule and rebuild ALL local scheduled notifications with full-screen wakeup triggers.
+   * Sync schedule and rebuild ALL local scheduled notifications with exact millisecond timing.
    */
   static async syncAndScheduleAll(
     doses: DoseScheduleRecord[],
@@ -147,9 +170,18 @@ export class ReminderEngine {
     await this.init();
 
     if (Platform.OS === 'web') {
-      console.log(`[REMINDER ENGINE] Web platform detected. Synchronized ${doses.length} dose schedules.`);
       return doses.length;
     }
+
+    const signature = doses
+      .filter((d) => d.status === 'scheduled' || d.status === 'unconfirmed')
+      .map((d) => `${d.id}:${d.scheduled_at || d.time}:${d.status}`)
+      .join('|');
+
+    if (signature === this.lastScheduleSignature) {
+      return 0;
+    }
+    this.lastScheduleSignature = signature;
 
     try {
       await Notifications.cancelAllScheduledNotificationsAsync();
@@ -187,6 +219,9 @@ export class ReminderEngine {
           dose.time || (dose.scheduled_time && dose.scheduled_time.length === 5 ? dose.scheduled_time : undefined)
         );
       }
+
+      // Normalize to exact :00.000 milliseconds so 06:52 fires at 06:52:00.000 sharp
+      triggerDate.setSeconds(0, 0);
 
       const diffMs = triggerDate.getTime() - now.getTime();
       // Only schedule notifications for genuine future dose times
@@ -254,7 +289,8 @@ export class ReminderEngine {
                 sound: 'chime_reminder',
                 vibrationPattern: [0, 400, 200, 400, 200, 400],
                 pressAction: {
-                  id: 'default',
+                  id: 'mark_taken',
+                  launchActivity: 'default',
                 },
                 actions: [
                   {
@@ -271,41 +307,80 @@ export class ReminderEngine {
               },
             };
 
-            await notifee.createTriggerNotification(
-              notifPayload,
-              {
-                type: TriggerType.TIMESTAMP,
-                timestamp: group.triggerDate.getTime(),
-                alarmManager: {
-                  type: AlarmType.SET_AND_ALLOW_WHILE_IDLE,
-                  allowWhileIdle: true,
-                },
-              }
-            );
+            try {
+              await notifee.createTriggerNotification(
+                notifPayload,
+                {
+                  type: TriggerType.TIMESTAMP,
+                  timestamp: group.triggerDate.getTime(),
+                  alarmManager: {
+                    type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE,
+                    allowWhileIdle: true,
+                  },
+                }
+              );
+            } catch {
+              await notifee.createTriggerNotification(
+                notifPayload,
+                {
+                  type: TriggerType.TIMESTAMP,
+                  timestamp: group.triggerDate.getTime(),
+                  alarmManager: {
+                    type: AlarmType.SET_AND_ALLOW_WHILE_IDLE,
+                    allowWhileIdle: true,
+                  },
+                }
+              );
+            }
 
             // Schedule one gentle follow-up reminder 15 minutes later (cancelled automatically if answered/dismissed)
-            await notifee.createTriggerNotification(
-              {
-                id: followupNotifId,
-                title: `Gentle Reminder • ${group.relationStr} ${group.mealStr}`,
-                body: `Still pending: ${medListStr} — Tap Taken or Not Taken`,
-                data: {
-                  ...notifPayload.data,
-                  type: 'FOLLOWUP_REMINDER',
+            try {
+              await notifee.createTriggerNotification(
+                {
+                  id: followupNotifId,
+                  title: `Gentle Reminder • ${group.relationStr} ${group.mealStr}`,
+                  body: `Still pending: ${medListStr} — Tap to mark Taken`,
+                  data: {
+                    ...notifPayload.data,
+                    type: 'FOLLOWUP_REMINDER',
+                  },
+                  android: {
+                    ...notifPayload.android,
+                  },
                 },
-                android: {
-                  ...notifPayload.android,
+                {
+                  type: TriggerType.TIMESTAMP,
+                  timestamp: followupDate.getTime(),
+                  alarmManager: {
+                    type: AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE,
+                    allowWhileIdle: true,
+                  },
+                }
+              );
+            } catch {
+              await notifee.createTriggerNotification(
+                {
+                  id: followupNotifId,
+                  title: `Gentle Reminder • ${group.relationStr} ${group.mealStr}`,
+                  body: `Still pending: ${medListStr} — Tap to mark Taken`,
+                  data: {
+                    ...notifPayload.data,
+                    type: 'FOLLOWUP_REMINDER',
+                  },
+                  android: {
+                    ...notifPayload.android,
+                  },
                 },
-              },
-              {
-                type: TriggerType.TIMESTAMP,
-                timestamp: followupDate.getTime(),
-                alarmManager: {
-                  type: AlarmType.SET_AND_ALLOW_WHILE_IDLE,
-                  allowWhileIdle: true,
-                },
-              }
-            );
+                {
+                  type: TriggerType.TIMESTAMP,
+                  timestamp: followupDate.getTime(),
+                  alarmManager: {
+                    type: AlarmType.SET_AND_ALLOW_WHILE_IDLE,
+                    allowWhileIdle: true,
+                  },
+                }
+              );
+            }
 
             scheduledViaNotifee = true;
             scheduledCount += group.doses.length;

@@ -40,7 +40,8 @@ export default function HistoryScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchVisits(false, true);
+      // Quietly refresh from cache-first without blocking UI
+      fetchVisits(false, false);
     }, [])
   );
 

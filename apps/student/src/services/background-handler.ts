@@ -35,9 +35,12 @@ export function registerBackgroundServices() {
         }
       };
 
-      // Swiping / removing the notification from the tray automatically marks it as Taken
-      if (type === EventType.DISMISSED && isDoseReminder && doseIds.length > 0) {
-        await cancelFollowup();
+      // Tapping OR swiping/removing the notification marks it as Taken automatically
+      if ((type === EventType.DISMISSED || type === EventType.PRESS) && isDoseReminder && doseIds.length > 0) {
+        try {
+          if (notification?.id) await notifee.cancelNotification(notification.id);
+          await cancelFollowup();
+        } catch {}
         await Promise.all(
           doseIds.map(async (id) => {
             await ReminderEngine.recordDoseResponse(id, 'taken');

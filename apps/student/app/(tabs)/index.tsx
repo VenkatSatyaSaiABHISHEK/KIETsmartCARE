@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Clock, LogOut, Pill } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
@@ -27,6 +28,26 @@ import {
   StudentProfileData,
 } from '../../src/types/student';
 
+function LiveClockBadge() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const str = now.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
+  return (
+    <View style={styles.liveClockBadge}>
+      <Clock size={12} color="#0284C7" />
+      <Text style={styles.liveClockText}>Live: {str}</Text>
+    </View>
+  );
+}
+
 export default function StudentHomeScreen() {
   const router = useRouter();
   const [profile, setProfile] = useState<StudentProfileData | null>(null);
@@ -35,19 +56,10 @@ export default function StudentHomeScreen() {
   const [recoveryInquiry, setRecoveryInquiry] = useState<RecoveryInquiry | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [currentClockTime, setCurrentClockTime] = useState(new Date());
 
   // Track answered doses to avoid poll overwrite
   const answeredStatusRef = useRef<Map<string, 'taken' | 'taken_late' | 'not_taken'>>(new Map());
   const dosesRef = useRef<DoseScheduleRecord[]>([]);
-
-  // Ticking 1-second live clock for schedule countdown synchronization
-  useEffect(() => {
-    const clockTimer = setInterval(() => {
-      setCurrentClockTime(new Date());
-    }, 1000);
-    return () => clearInterval(clockTimer);
-  }, []);
 
   // Keep ref up to date on each state change
   useEffect(() => {
@@ -121,8 +133,33 @@ export default function StudentHomeScreen() {
             if (fresh.doses && fresh.doses.length > 0 && fresh.profile) {
               ReminderEngine.syncAndScheduleAll(fresh.doses, fresh.profile.meal_times, fresh.profile).catch(() => {});
             }
+            const activeRx = (fresh.prescriptions || []).find((p) => p.is_active);
+            if (activeRx && fresh.profile?.roll_number) {
+              const rxKey = `KIET_LAST_NOTIFIED_RX_${fresh.profile.roll_number.toUpperCase()}`;
+              AsyncStorage.getItem(rxKey).then((prevId) => {
+                if (prevId !== activeRx.id) {
+                  AsyncStorage.setItem(rxKey, activeRx.id).catch(() => {});
+                  const medNames = (activeRx.medicines || []).map((m) => m.name).filter(Boolean).join(', ') || 'Prescribed tablets';
+                  const maxDays = Math.max(...(activeRx.medicines || []).map((m) => m.duration_days || 1), 1);
+                  ReminderEngine.sendNewPrescriptionNotification(medNames, maxDays).catch(() => {});
+                }
+              }).catch(() => {});
+            }
           })
           .catch(() => {});
+      } else if (!bundle.fromCache) {
+        const activeRx = (bundle.prescriptions || []).find((p) => p.is_active);
+        if (activeRx && bundle.profile?.roll_number) {
+          const rxKey = `KIET_LAST_NOTIFIED_RX_${bundle.profile.roll_number.toUpperCase()}`;
+          AsyncStorage.getItem(rxKey).then((prevId) => {
+            if (prevId !== activeRx.id) {
+              AsyncStorage.setItem(rxKey, activeRx.id).catch(() => {});
+              const medNames = (activeRx.medicines || []).map((m) => m.name).filter(Boolean).join(', ') || 'Prescribed tablets';
+              const maxDays = Math.max(...(activeRx.medicines || []).map((m) => m.duration_days || 1), 1);
+              ReminderEngine.sendNewPrescriptionNotification(medNames, maxDays).catch(() => {});
+            }
+          }).catch(() => {});
+        }
       }
 
       return { prof: bundle.profile, dList: bundle.doses };
@@ -136,10 +173,11 @@ export default function StudentHomeScreen() {
   useEffect(() => {
     loadStudentData();
 
-    // High-speed 2.5-second background sync: catches live doctor prescriptions immediately
+    // Calm 15-second background sync: catches live doctor prescriptions without UI stutter
     const pollInterval = setInterval(async () => {
       try {
-        const freshDoses = await StudentApi.getDoses();
+        const freshBundle = await StudentApi.getDashboardBundle(true);
+        const freshDoses = freshBundle.doses || [];
         const mergedDoses = freshDoses.map((d) => {
           const localAns = answeredStatusRef.current.get(d.id);
           return localAns && (d.status === 'scheduled' || d.status === 'unconfirmed')
@@ -149,17 +187,17 @@ export default function StudentHomeScreen() {
         const prevKey = dosesRef.current.map((d) => `${d.id}-${d.status}-${d.scheduled_at || d.time}`).join(';');
         const freshKey = mergedDoses.map((d) => `${d.id}-${d.status}-${d.scheduled_at || d.time}`).join(';');
 
-        setDoses(mergedDoses);
-        dosesRef.current = mergedDoses;
-
         if (prevKey !== freshKey) {
-          const curProf = await StudentApi.getProfile();
-          ReminderEngine.syncAndScheduleAll(mergedDoses, curProf?.meal_times, curProf).catch(() => {});
+          setDoses(mergedDoses);
+          dosesRef.current = mergedDoses;
+          if (freshBundle.profile) {
+            ReminderEngine.syncAndScheduleAll(mergedDoses, freshBundle.profile.meal_times, freshBundle.profile).catch(() => {});
+          }
         }
       } catch (err) {
         console.warn('Dose check error:', err);
       }
-    }, 2500);
+    }, 15000);
 
     const subNotif = Notifications.addNotificationResponseReceivedListener((response) => {
       const data: any = response?.notification?.request?.content?.data;
@@ -172,7 +210,13 @@ export default function StudentHomeScreen() {
         dosesRef.current.find((d) => d.id === data?.doseId) ||
         dosesRef.current.find((d) => d.status === 'scheduled' || d.status === 'unconfirmed') ||
         null;
-      if (target && (actionId === 'taken' || actionId === 'mark_taken' || actionId === 'not_taken')) {
+      if (
+        target &&
+        (actionId === Notifications.DEFAULT_ACTION_IDENTIFIER ||
+          actionId === 'taken' ||
+          actionId === 'mark_taken' ||
+          actionId === 'not_taken')
+      ) {
         handleAnswerDose(target.id, actionId === 'not_taken' ? 'not_taken' : 'taken');
       }
     });
@@ -195,7 +239,8 @@ export default function StudentHomeScreen() {
               (typeof data.doseIds === 'string' ? data.doseIds.split(',')[0] : '');
             if (!doseId) return;
 
-            if (type === EventType.DISMISSED) {
+            if (type === EventType.DISMISSED || type === EventType.PRESS) {
+              if (notification?.id) notifee.cancelNotification(notification.id).catch(() => {});
               if (data.followupId) {
                 notifee.cancelNotification(data.followupId).catch(() => {});
               }
@@ -241,8 +286,17 @@ export default function StudentHomeScreen() {
     router.replace('/login');
   };
 
-  // Find next upcoming scheduled/unconfirmed dose
-  const nextDose = doses.find((d) => d.status === 'scheduled' || d.status === 'unconfirmed') || null;
+  // Find next upcoming scheduled/unconfirmed dose (never show past doses > 15m old)
+  const nowCheckMs = Date.now();
+  const nextDose =
+    doses.find((d) => {
+      if (d.status !== 'scheduled' && d.status !== 'unconfirmed') return false;
+      if (d.scheduled_at) {
+        const schedMs = new Date(d.scheduled_at).getTime();
+        if (!isNaN(schedMs) && schedMs + 15 * 60 * 1000 < nowCheckMs) return false;
+      }
+      return true;
+    }) || null;
 
   const handleAnswerDose = async (
     doseId: string,
@@ -311,13 +365,6 @@ export default function StudentHomeScreen() {
     month: 'long',
   });
 
-  const liveWatchTimeStr = currentClockTime.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true,
-  });
-
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView
@@ -345,10 +392,7 @@ export default function StudentHomeScreen() {
               </View>
               <View style={styles.headerSubRow}>
                 <Text style={styles.dateSubtext}>{todayFormatted}</Text>
-                <View style={styles.liveClockBadge}>
-                  <Clock size={12} color="#0284C7" />
-                  <Text style={styles.liveClockText}>Live: {liveWatchTimeStr}</Text>
-                </View>
+                <LiveClockBadge />
               </View>
             </View>
 

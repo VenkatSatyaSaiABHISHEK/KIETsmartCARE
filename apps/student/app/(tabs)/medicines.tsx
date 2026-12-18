@@ -39,7 +39,8 @@ export default function MedicinesScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadPrescriptions(false, true);
+      // Quietly refresh from cache-first without blocking UI
+      loadPrescriptions(false, false);
     }, [])
   );
 
