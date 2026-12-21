@@ -273,6 +273,20 @@ export default function StudentHomeScreen() {
         const notifee = require('@notifee/react-native').default;
         const { EventType } = require('@notifee/react-native');
         if (notifee) {
+          // Handle cold-launch tap when app was closed and opened by tapping a notification
+          notifee.getInitialNotification().then((initial: any) => {
+            const data = initial?.notification?.data || {};
+            const actionId = initial?.pressAction?.id;
+            const isDoseReminder =
+              data.type === 'PRIMARY_REMINDER' || data.type === 'FOLLOWUP_REMINDER';
+            const doseId =
+              (typeof data.doseId === 'string' && data.doseId) ||
+              (typeof data.doseIds === 'string' ? data.doseIds.split(',')[0] : '');
+            if (isDoseReminder && doseId) {
+              handleAnswerDose(doseId, actionId === 'not_taken' ? 'not_taken' : 'taken');
+            }
+          }).catch(() => {});
+
           unsubNotifee = notifee.onForegroundEvent(({ type, detail }: any) => {
             const { notification, pressAction } = detail || {};
             const data = notification?.data || {};

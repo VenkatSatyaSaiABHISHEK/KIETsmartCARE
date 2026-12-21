@@ -260,7 +260,7 @@ export class ReminderEngine {
       if (Platform.OS === 'android') {
         try {
           const notifee = require('@notifee/react-native').default;
-          const { AndroidImportance, AndroidCategory, AndroidVisibility, TriggerType, AlarmType } = require('@notifee/react-native');
+          const { AndroidImportance, AndroidCategory, AndroidVisibility, AndroidStyle, TriggerType, AlarmType } = require('@notifee/react-native');
           if (notifee) {
             const notifPayload = {
               id: uniqueNotifId,
@@ -287,6 +287,10 @@ export class ReminderEngine {
                 smallIcon: 'notification_icon',
                 importance: AndroidImportance.HIGH,
                 category: AndroidCategory.REMINDER,
+                style: {
+                  type: AndroidStyle.BIGTEXT,
+                  text: notificationBody,
+                },
                 sound: 'chime_reminder',
                 vibrationPattern: [0, 400, 200, 400, 200, 400],
                 pressAction: {
@@ -678,7 +682,7 @@ export class ReminderEngine {
       if (Platform.OS === 'android') {
         try {
           const notifee = require('@notifee/react-native').default;
-          const { AndroidImportance, AndroidCategory, AndroidVisibility, TriggerType, AlarmType } = require('@notifee/react-native');
+          const { AndroidImportance, AndroidCategory, AndroidVisibility, AndroidStyle, TriggerType, AlarmType } = require('@notifee/react-native');
           if (notifee) {
             await notifee.createTriggerNotification(
               {

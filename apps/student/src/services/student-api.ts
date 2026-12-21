@@ -564,7 +564,7 @@ export class StudentApi {
           dose_id: doseId,
           status,
         }),
-      }, 3000);
+      }, 10000);
     } catch (e) {
       console.warn('API submitDoseAnswer error:', e);
     }
