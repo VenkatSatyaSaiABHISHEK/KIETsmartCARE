@@ -125,6 +125,7 @@ export default function StudentHomeScreen() {
   };
 
   const loadStudentData = async (forceFresh = false) => {
+    let keepSkeletonUntilFresh = false;
     try {
       const bundle = await StudentApi.getDashboardBundle(forceFresh);
       if (bundle.profile) setProfile(bundle.profile);
@@ -144,9 +145,20 @@ export default function StudentHomeScreen() {
         ReminderEngine.syncAndScheduleAll(bundle.doses, bundle.profile.meal_times, bundle.profile).catch(() => {});
       }
 
-      // If served from cache on initial open, quietly refresh in background without blocking UI
+      const hasCachedContent = Boolean(
+        bundle.fromCache &&
+          bundle.profile &&
+          ((bundle.doses && bundle.doses.length > 0) ||
+            (bundle.prescriptions && bundle.prescriptions.some((p) => p.is_active)))
+      );
+
+      // If served from cache on initial open, quietly refresh in background; keep skeleton if cache had no active schedule
       if (bundle.fromCache && !forceFresh) {
-        setIsLoading(false);
+        if (hasCachedContent) {
+          setIsLoading(false);
+        } else {
+          keepSkeletonUntilFresh = true;
+        }
         StudentApi.getDashboardBundle(true)
           .then((fresh) => {
             if (fresh.profile) setProfile(fresh.profile);
@@ -177,7 +189,8 @@ export default function StudentHomeScreen() {
               }).catch(() => {});
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => setIsLoading(false));
       } else if (!bundle.fromCache) {
         const activeRx = (bundle.prescriptions || []).find((p) => p.is_active);
         if (activeRx && bundle.profile?.roll_number) {
@@ -195,7 +208,9 @@ export default function StudentHomeScreen() {
 
       return { prof: bundle.profile, dList: bundle.doses };
     } finally {
-      setIsLoading(false);
+      if (!keepSkeletonUntilFresh) {
+        setIsLoading(false);
+      }
     }
   };
 
@@ -385,7 +400,10 @@ export default function StudentHomeScreen() {
   const handleAnswerRecovery = async (response: 'better' | 'same' | 'worse') => {
     if (recoveryInquiry) {
       await StudentApi.submitRecoveryResponse(recoveryInquiry.id, response);
-      await loadStudentData(true);
+      // Show confirmation briefly, then hide the card so it doesn't stay pinned
+      setTimeout(() => {
+        setRecoveryInquiry(null);
+      }, 2000);
     }
   };
 

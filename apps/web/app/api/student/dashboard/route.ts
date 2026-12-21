@@ -292,7 +292,7 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // 4. Fetch Active Recovery Inquiry — ask AT MOST ONCE per 7 days (weekly)
+    // 4. Fetch Active Recovery Inquiry — ask AT MOST ONCE per 7 days, ONLY when NO active medicine course exists
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
     const { data: lastAnswered } = await supabase
       .from("recovery_checks")
@@ -316,18 +316,8 @@ export async function GET(req: NextRequest) {
       created_at: string;
     } | null = null;
 
-    if (askedWithinWeek && lastAnswered) {
-      if (lastAnswered.answer === "better") {
-        const linkedRx = formattedPrescriptions.find((p: any) => p.id === lastAnswered.visit_id);
-        activeRecoveryInquiry = {
-          id: lastAnswered.id,
-          visit_id: lastAnswered.visit_id,
-          status: "better",
-          problem_name: linkedRx?.problem_category || "your recent course",
-          created_at: lastAnswered.answered_at,
-        };
-      }
-    } else {
+    // Never ask while a fresh/active medicine course is running, and never re-ask within 7 days
+    if (!askedWithinWeek && !activePrescription) {
       const { data: recovery } = await supabase
         .from("recovery_checks")
         .select("id, visit_id, answer, answered_at, created_at")
