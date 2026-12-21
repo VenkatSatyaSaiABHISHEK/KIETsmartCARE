@@ -247,7 +247,7 @@ export async function POST(req: NextRequest) {
           body: `${primaryCategory}: ${medNames || "Medicines"} — alarms synced to your phone.`,
           sound: "chime_reminder",
           priority: "high",
-          channelId: "kiet_medicine_reminders_v4",
+          channelId: "kiet_medicine_reminders_v5",
           data: {
             type: "NEW_PRESCRIPTION",
             visitId: visit.id,

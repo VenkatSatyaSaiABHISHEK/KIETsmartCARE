@@ -224,7 +224,7 @@ export async function POST(req: NextRequest) {
           body: `${tabletLabel} scheduled for ${scheduledTimeIST}.`,
           sound: "chime_reminder",
           priority: "high",
-          channelId: "kiet_medicine_reminders_v4",
+          channelId: "kiet_medicine_reminders_v5",
           data: {
             type: "NEW_PRESCRIPTION",
             doseId: scheduledDose.id,

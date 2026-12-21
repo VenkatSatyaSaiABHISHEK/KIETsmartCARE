@@ -21,8 +21,8 @@ if (Platform.OS !== 'web') {
 }
 
 // Android channel configuration for Version 1 medicine reminders
-export const ANDROID_CHANNEL_ID = 'kiet_medicine_reminders_v4';
-export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_medicine_reminders_v4';
+export const ANDROID_CHANNEL_ID = 'kiet_medicine_reminders_v5';
+export const NOTIFEE_FULLSCREEN_CHANNEL_ID = 'kiet_medicine_reminders_v5';
 export const DOSE_NOTIFICATION_CATEGORY = 'DOSE_REMINDER_ACTIONS';
 
 export class ReminderEngine {
@@ -42,20 +42,7 @@ export class ReminderEngine {
 
     try {
       if (Platform.OS === 'android') {
-        // Configure high-importance reminder channel with built-in short chime & double-pulse vibration
-        await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
-          name: 'KIET Medicine Reminders',
-          description: 'Scheduled medicine reminder notifications with chime and Taken / Not Taken actions',
-          importance: Notifications.AndroidImportance.HIGH,
-          vibrationPattern: [0, 400, 200, 400, 200, 400],
-          lightColor: '#0284C7',
-          sound: 'chime_reminder',
-          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-          enableVibrate: true,
-          showBadge: true,
-        });
-
-        // Initialize Notifee reminder channel
+        // Initialize Notifee reminder channel FIRST so sound & importance are never locked by expo-notifications
         try {
           const notifee = require('@notifee/react-native').default;
           const { AndroidImportance } = require('@notifee/react-native');
@@ -70,6 +57,19 @@ export class ReminderEngine {
             });
           }
         } catch {}
+
+        // Mirror channel in expo-notifications for fallback
+        await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
+          name: 'KIET Medicine Reminders',
+          description: 'Scheduled medicine reminder notifications with chime and Taken / Not Taken actions',
+          importance: Notifications.AndroidImportance.HIGH,
+          vibrationPattern: [0, 400, 200, 400, 200, 400],
+          lightColor: '#0284C7',
+          sound: 'chime_reminder',
+          lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          enableVibrate: true,
+          showBadge: true,
+        });
       }
 
       // Configure interactive notification action buttons: Taken, Not Taken
@@ -284,6 +284,7 @@ export class ReminderEngine {
               },
               android: {
                 channelId: NOTIFEE_FULLSCREEN_CHANNEL_ID,
+                smallIcon: 'notification_icon',
                 importance: AndroidImportance.HIGH,
                 category: AndroidCategory.REMINDER,
                 sound: 'chime_reminder',
