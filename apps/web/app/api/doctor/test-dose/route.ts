@@ -208,6 +208,37 @@ export async function POST(req: NextRequest) {
       hour12: true,
     });
 
+    // 7. Also dispatch high-priority push if student has a registered Expo push token
+    try {
+      const { data: devices } = await supabase
+        .from("devices")
+        .select("expo_push_token")
+        .eq("student_id", student.id);
+      const tokens = (devices || [])
+        .map((d: any) => d.expo_push_token)
+        .filter((t: string) => t && t.startsWith("ExponentPushToken["));
+      if (tokens.length > 0) {
+        const messages = tokens.map((to: string) => ({
+          to,
+          title: "Test Alarm Scheduled",
+          body: `${tabletLabel} scheduled for ${scheduledTimeIST}.`,
+          sound: "chime_reminder",
+          priority: "high",
+          channelId: "kiet_medicine_reminders_v4",
+          data: {
+            type: "NEW_PRESCRIPTION",
+            doseId: scheduledDose.id,
+            studentId: student.id,
+          },
+        }));
+        await fetch("https://exp.host/--/api/v2/push/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(messages),
+        });
+      }
+    } catch {}
+
     return NextResponse.json({
       success: true,
       message: `Alarm scheduled for ${student.name} (${student.roll_number}) at ${scheduledTimeIST}!`,

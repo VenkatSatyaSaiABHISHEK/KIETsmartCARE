@@ -49,7 +49,9 @@ export function RecoveryCard({ inquiry, onAnswer }: RecoveryCardProps) {
           <Text style={styles.successTitle}>Glad you are feeling better!</Text>
         </View>
         <Text style={styles.subtext}>
-          Your recovery check for &ldquo;{inquiry.problem_name}&rdquo; has been confirmed and logged with campus health.
+          {inquiry.problem_name
+            ? `Your recovery check for "${inquiry.problem_name}" has been confirmed.`
+            : 'Your weekly health check has been confirmed.'}
         </Text>
       </View>
     );

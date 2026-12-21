@@ -292,35 +292,65 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // 4. Fetch Active Recovery Inquiry — ONLY show after the visit's course has completed (not on Day 1)
-    const { data: recovery } = await supabase
+    // 4. Fetch Active Recovery Inquiry — ask AT MOST ONCE per 7 days (weekly)
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const { data: lastAnswered } = await supabase
       .from("recovery_checks")
-      .select("id, visit_id, answer, answered_at, created_at")
+      .select("id, visit_id, answer, answered_at")
       .eq("student_id", resolvedStudentId)
-      .is("answer", null)
-      .order("created_at", { ascending: false })
+      .not("answer", "is", null)
+      .order("answered_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+
+    const lastAnsweredMs = lastAnswered?.answered_at
+      ? new Date(lastAnswered.answered_at).getTime()
+      : 0;
+    const askedWithinWeek = Boolean(lastAnsweredMs && nowMs - lastAnsweredMs < sevenDaysMs);
 
     let activeRecoveryInquiry: {
       id: string;
       visit_id: string;
       status: string;
+      problem_name?: string;
       created_at: string;
     } | null = null;
 
-    if (recovery) {
-      const linkedPrescription = formattedPrescriptions.find((p: any) => p.id === recovery.visit_id);
-      const createdMs = new Date(recovery.created_at).getTime();
-      const courseExpired = linkedPrescription ? linkedPrescription.is_expired : false;
-      const elapsed24h = nowMs - createdMs >= 24 * 60 * 60 * 1000;
-      if (courseExpired || elapsed24h) {
+    if (askedWithinWeek && lastAnswered) {
+      if (lastAnswered.answer === "better") {
+        const linkedRx = formattedPrescriptions.find((p: any) => p.id === lastAnswered.visit_id);
         activeRecoveryInquiry = {
-          id: recovery.id,
-          visit_id: recovery.visit_id,
-          status: "pending",
-          created_at: recovery.created_at,
+          id: lastAnswered.id,
+          visit_id: lastAnswered.visit_id,
+          status: "better",
+          problem_name: linkedRx?.problem_category || "your recent course",
+          created_at: lastAnswered.answered_at,
         };
+      }
+    } else {
+      const { data: recovery } = await supabase
+        .from("recovery_checks")
+        .select("id, visit_id, answer, answered_at, created_at")
+        .eq("student_id", resolvedStudentId)
+        .is("answer", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (recovery) {
+        const linkedPrescription = formattedPrescriptions.find((p: any) => p.id === recovery.visit_id);
+        const createdMs = new Date(recovery.created_at).getTime();
+        const courseExpired = linkedPrescription ? linkedPrescription.is_expired : false;
+        const elapsed24h = nowMs - createdMs >= 24 * 60 * 60 * 1000;
+        if (courseExpired || elapsed24h) {
+          activeRecoveryInquiry = {
+            id: recovery.id,
+            visit_id: recovery.visit_id,
+            status: "pending",
+            problem_name: linkedPrescription?.problem_category || "your recent course",
+            created_at: recovery.created_at,
+          };
+        }
       }
     }
 

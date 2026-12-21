@@ -137,12 +137,12 @@ export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDos
           <View style={styles.watchIconRow}>
             <Clock size={13} color={isPast ? '#0284C7' : '#0284C7'} />
             <Text style={[styles.watchTitle, isPast && { color: '#0369A1' }]}>
-              {isPast ? 'REMINDER SENT' : 'NEXT REMINDER'}
+              {isPast ? 'DUE NOW' : 'NEXT REMINDER'}
             </Text>
           </View>
           <View style={[styles.statusTag, styles.statusTagArmed]}>
             <Text style={[styles.statusTagText, styles.statusTagTextArmed]}>
-              {isPast ? 'Sent' : 'Scheduled'}
+              {isPast ? 'Due' : 'Scheduled'}
             </Text>
           </View>
         </View>
@@ -152,7 +152,7 @@ export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDos
             {dayLabel} • {formattedTime}
           </Text>
           <Text style={styles.watchSubtext}>
-            {isPast ? `Reminder sent for ${formattedTime}` : `Scheduled reminder at ${formattedTime}`}
+            {isPast ? `Scheduled for ${formattedTime} — tap Taken below` : `Scheduled reminder at ${formattedTime}`}
           </Text>
         </View>
       </View>
