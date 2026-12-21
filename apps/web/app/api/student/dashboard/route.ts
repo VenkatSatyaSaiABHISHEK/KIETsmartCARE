@@ -94,8 +94,25 @@ export async function GET(req: NextRequest) {
     const visitsList = allVisits || [];
     const activeVisit = visitsList.find((v) => v.status === "active") || null;
 
+    // Fetch dose completion status per visit_medication_id so completed courses never linger as active
+    const allVmIds = visitsList.flatMap((v: any) => (v.visit_medications || []).map((vm: any) => vm.id));
+    const vmDoseStats = new Map<string, { total: number; answered: number }>();
+    if (allVmIds.length > 0) {
+      const { data: allVmDoses } = await supabase
+        .from("dose_schedule")
+        .select("id, visit_medication_id, dose_events(id)")
+        .in("visit_medication_id", allVmIds);
+      for (const d of allVmDoses || []) {
+        const prev = vmDoseStats.get(d.visit_medication_id) || { total: 0, answered: 0 };
+        prev.total += 1;
+        if (d.dose_events && d.dose_events.length > 0) prev.answered += 1;
+        vmDoseStats.set(d.visit_medication_id, prev);
+      }
+    }
+
     const nowMs = Date.now();
     const expiredVisitIds: string[] = [];
+    const completedVisitIds: string[] = [];
 
     const formattedPrescriptions = visitsList.map((v: any) => {
       const startDate = new Date(v.visit_date);
@@ -115,7 +132,20 @@ export async function GET(req: NextRequest) {
       ).getTime();
       const isExpired = nowMs > expiryMs;
 
-      if (v.status === "active" && isExpired) {
+      let visitTotalDoses = 0;
+      let visitAnsweredDoses = 0;
+      for (const vm of v.visit_medications || []) {
+        const st = vmDoseStats.get(vm.id);
+        if (st) {
+          visitTotalDoses += st.total;
+          visitAnsweredDoses += st.answered;
+        }
+      }
+      const isCompletedByDoses = visitTotalDoses > 0 && visitAnsweredDoses >= visitTotalDoses;
+
+      if (v.status === "active" && isCompletedByDoses) {
+        completedVisitIds.push(v.id);
+      } else if (v.status === "active" && isExpired) {
         expiredVisitIds.push(v.id);
       }
 
@@ -149,34 +179,43 @@ export async function GET(req: NextRequest) {
           ? new Date(v.follow_up_date).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })
           : endDate.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" }),
         expires_at: new Date(expiryMs).toISOString(),
-        is_expired: isExpired,
-        is_active: v.status === "active" && !isExpired,
+        is_expired: isExpired || isCompletedByDoses,
+        is_active: v.status === "active" && !isExpired && !isCompletedByDoses,
         medicines: medications,
       };
     });
 
-    // Auto-expire finished courses in database so they don't linger as active
-    if (expiredVisitIds.length > 0) {
+    // Auto-complete or auto-expire finished courses in database (visit_status enum uses 'recovered')
+    const finishVisitIds = Array.from(new Set([...completedVisitIds, ...expiredVisitIds]));
+    if (finishVisitIds.length > 0) {
       await supabase
         .from("visits")
         .update({ status: "recovered", updated_at: new Date().toISOString() })
-        .in("id", expiredVisitIds);
+        .in("id", finishVisitIds);
     }
 
     const activePrescription = formattedPrescriptions.find((p) => p.is_active) || null;
 
+    const completedSet = new Set(completedVisitIds);
+    const expiredSet = new Set(expiredVisitIds);
     const formattedHistory = visitsList.map((v: any) => {
       const doctorName = (v.profiles as any)?.full_name || "Campus Doctor";
       const medsStr = (v.visit_medications || [])
         .map((vm: any) => `${vm.label || vm.medicines?.name || "Tablet"} (${vm.dose || "1 dose"})`)
         .join(", ");
 
+      const effectiveStatus = completedSet.has(v.id)
+        ? "completed"
+        : expiredSet.has(v.id)
+        ? "recovered"
+        : v.status;
+
       const outcome =
-        v.status === "recovered"
-          ? "Recovered"
-          : v.status === "active"
+        effectiveStatus === "completed" || effectiveStatus === "recovered"
+          ? "Completed"
+          : effectiveStatus === "active"
           ? "Active Course"
-          : "Under Review";
+          : "Completed";
 
       return {
         id: v.id,

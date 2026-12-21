@@ -52,6 +52,7 @@ export default function StudentHomeScreen() {
   const router = useRouter();
   const [profile, setProfile] = useState<StudentProfileData | null>(null);
   const [doses, setDoses] = useState<DoseScheduleRecord[]>([]);
+  const [activeRxCount, setActiveRxCount] = useState<number>(0);
   const [sosMedicines, setSosMedicines] = useState<PrescriptionRecord['medicines']>([]);
   const [recoveryInquiry, setRecoveryInquiry] = useState<RecoveryInquiry | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -104,8 +105,9 @@ export default function StudentHomeScreen() {
         dosesRef.current = bundle.doses;
       }
       setRecoveryInquiry(bundle.recoveryInquiry);
-      const activeSos = (bundle.prescriptions || [])
-        .filter((p) => p.is_active)
+      const activePrescriptions = (bundle.prescriptions || []).filter((p) => p.is_active);
+      setActiveRxCount(activePrescriptions.length);
+      const activeSos = activePrescriptions
         .flatMap((p) => p.medicines || [])
         .filter((m) => m.is_sos || m.dose?.toUpperCase().includes('SOS'));
       setSosMedicines(activeSos);
@@ -125,8 +127,9 @@ export default function StudentHomeScreen() {
               dosesRef.current = fresh.doses;
             }
             setRecoveryInquiry(fresh.recoveryInquiry);
-            const freshSos = (fresh.prescriptions || [])
-              .filter((p) => p.is_active)
+            const freshActiveRx = (fresh.prescriptions || []).filter((p) => p.is_active);
+            setActiveRxCount(freshActiveRx.length);
+            const freshSos = freshActiveRx
               .flatMap((p) => p.medicines || [])
               .filter((m) => m.is_sos || m.dose?.toUpperCase().includes('SOS'));
             setSosMedicines(freshSos);
@@ -392,7 +395,49 @@ export default function StudentHomeScreen() {
               </View>
               <View style={styles.headerSubRow}>
                 <Text style={styles.dateSubtext}>{todayFormatted}</Text>
-                <LiveClockBadge />
+              </View>
+            </View>
+
+            {/* Two Active Summary Boxes: Active Treatments & Next Reminder Time */}
+            <View style={styles.summaryBoxesRow}>
+              <TouchableOpacity
+                style={styles.summaryBox}
+                onPress={() => router.push('/(tabs)/medicines')}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.summaryBoxLabel}>ACTIVE TREATMENTS</Text>
+                <Text style={styles.summaryBoxValue}>
+                  {activeRxCount > 0 ? `${activeRxCount} Active` : 'None'}
+                </Text>
+                <Text style={styles.summaryBoxSub}>
+                  {activeRxCount > 0 ? 'Tap to view courses' : 'No active course'}
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.summaryBox}>
+                <Text style={styles.summaryBoxLabel}>NEXT REMINDER</Text>
+                <Text style={styles.summaryBoxValue}>
+                  {nextDose
+                    ? new Date(nextDose.scheduled_at || Date.now()).toLocaleTimeString('en-US', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true,
+                      })
+                    : 'All Done'}
+                </Text>
+                <Text style={styles.summaryBoxSub}>
+                  {nextDose
+                    ? (() => {
+                        const d = new Date(nextDose.scheduled_at || Date.now());
+                        const nowD = new Date();
+                        const same =
+                          d.getFullYear() === nowD.getFullYear() &&
+                          d.getMonth() === nowD.getMonth() &&
+                          d.getDate() === nowD.getDate();
+                        return same ? 'Today' : 'Tomorrow';
+                      })()
+                    : 'No pending doses'}
+                </Text>
               </View>
             </View>
 
@@ -515,6 +560,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 4,
+  },
+  summaryBoxesRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 20,
+    marginBottom: 14,
+  },
+  summaryBox: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  summaryBoxLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: '#64748B',
+    marginBottom: 4,
+  },
+  summaryBoxValue: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0F1B33',
+  },
+  summaryBoxSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
   },
   liveClockBadge: {
     flexDirection: 'row',

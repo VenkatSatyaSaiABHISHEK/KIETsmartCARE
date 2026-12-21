@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -19,13 +19,6 @@ interface NextDoseCardProps {
 
 export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDoseCardProps) {
   const [showMissedAdvisory, setShowMissedAdvisory] = useState(false);
-  const [now, setNow] = useState(Date.now());
-
-  // 1-second ticking timer keeps countdown precision synchronized with device clock
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   // Doses due at this exact same time
   const siblingDoses = dose
@@ -81,7 +74,7 @@ export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDos
   const slotName = rawSlot.charAt(0).toUpperCase() + rawSlot.slice(1);
   const formattedTime = formatTime12h(dose.scheduled_at || dose.time || dose.scheduled_time);
 
-  // Compute live second-precision countdown to scheduled alarm time
+  // Determine target time & whether it is Today / Tomorrow / Past
   let targetTimeMs = 0;
   if (dose.scheduled_at) {
     targetTimeMs = new Date(dose.scheduled_at).getTime();
@@ -95,13 +88,26 @@ export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDos
     }
   }
 
-  const diffMs = targetTimeMs ? targetTimeMs - now : 0;
-  const isPast = diffMs <= 0;
-  const absDiffSec = Math.floor(Math.abs(diffMs) / 1000);
-  const hours = Math.floor(absDiffSec / 3600);
-  const mins = Math.floor((absDiffSec % 3600) / 60);
-  const secs = absDiffSec % 60;
-  const countdownFormatted = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  const nowDate = new Date();
+  const targetDate = targetTimeMs ? new Date(targetTimeMs) : nowDate;
+  const isSameDay =
+    targetDate.getFullYear() === nowDate.getFullYear() &&
+    targetDate.getMonth() === nowDate.getMonth() &&
+    targetDate.getDate() === nowDate.getDate();
+  const tomorrowDate = new Date(nowDate);
+  tomorrowDate.setDate(nowDate.getDate() + 1);
+  const isTomorrow =
+    targetDate.getFullYear() === tomorrowDate.getFullYear() &&
+    targetDate.getMonth() === tomorrowDate.getMonth() &&
+    targetDate.getDate() === tomorrowDate.getDate();
+
+  const dayLabel = isSameDay
+    ? 'Today'
+    : isTomorrow
+    ? 'Tomorrow'
+    : targetDate.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+
+  const isPast = targetTimeMs ? targetTimeMs <= Date.now() : false;
 
   return (
     <View style={styles.cardContainer}>
@@ -142,11 +148,11 @@ export function NextDoseCard({ dose, allTodayDoses = [], onAnswerDose }: NextDos
         </View>
 
         <View style={styles.watchTimeRow}>
-          <Text style={[styles.countdownDigits, isPast && { color: '#0F1B33' }]}>
-            {isPast ? formattedTime : countdownFormatted}
+          <Text style={[styles.countdownDigits, { color: '#0F1B33' }]}>
+            {dayLabel} • {formattedTime}
           </Text>
           <Text style={styles.watchSubtext}>
-            {isPast ? `Reminder sent for ${formattedTime}` : `Reminder will be sent at ${formattedTime}`}
+            {isPast ? `Reminder sent for ${formattedTime}` : `Scheduled reminder at ${formattedTime}`}
           </Text>
         </View>
       </View>

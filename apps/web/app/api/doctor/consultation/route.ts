@@ -175,19 +175,24 @@ export async function POST(req: NextRequest) {
         console.warn("Failed to insert visit_medications:", vmErr);
       }
 
-      // Insert explicit dose_schedule rows (skipped for SOS / as-needed medicines)
+      // Bulk-insert explicit dose_schedule rows with exact :00.000 ms timestamps (skipped for SOS)
       if (!isSos && vmData && schedule.length > 0) {
-        for (let j = 0; j < schedule.length; j++) {
-          const slotItem = schedule[j];
-          await supabase.from("dose_schedule").insert({
+        const doseRows = schedule.map((slotItem: any) => {
+          const dt = new Date(slotItem.scheduled_at);
+          if (!isNaN(dt.getTime())) dt.setSeconds(0, 0);
+          return {
             visit_medication_id: vmData.id,
             student_id,
-            scheduled_at: slotItem.scheduled_at,
+            scheduled_at: !isNaN(dt.getTime()) ? dt.toISOString() : slotItem.scheduled_at,
             slot: slotItem.slot || "morning",
             tablets: slotItem.tablets || tabletsPerDose,
             meal_relation: slotItem.meal_relation || "after",
             group_key: label,
-          });
+          };
+        });
+        const { error: doseInsertErr } = await supabase.from("dose_schedule").insert(doseRows);
+        if (doseInsertErr) {
+          console.warn("Failed to bulk insert dose_schedule:", doseInsertErr);
         }
       }
     }
@@ -242,7 +247,7 @@ export async function POST(req: NextRequest) {
           body: `${primaryCategory}: ${medNames || "Medicines"} — alarms synced to your phone.`,
           sound: "chime_reminder",
           priority: "high",
-          channelId: "kiet_medicine_alarm_loud_v10",
+          channelId: "kiet_medicine_reminders_v4",
           data: {
             type: "NEW_PRESCRIPTION",
             visitId: visit.id,

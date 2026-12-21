@@ -38,8 +38,8 @@ interface StudentDraft {
 interface QuickAddStudentsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  stats: { total: number; hostlers: number; dayScholars: number };
-  onAdded: (stats: { total: number; hostlers: number; dayScholars: number }) => void;
+  stats: { total: number; hostlers: number; dayScholars: number; males: number; females: number };
+  onAdded: (stats: { total: number; hostlers: number; dayScholars: number; males: number; females: number }) => void;
 }
 
 function makeEmptyRow(branch = "AIDS", year = 1, residence: "day_scholar" | "hostler" = "day_scholar"): StudentDraft {
@@ -147,6 +147,8 @@ export function QuickAddStudentsModal({
         total: data.total,
         hostlers: data.hostlers || 0,
         dayScholars: data.dayScholars || 0,
+        males: data.males || 0,
+        females: data.females || 0,
       });
     }
   };
@@ -1110,10 +1112,10 @@ export function QuickAddStudentsModal({
         </div>
       </main>
 
-      {/* Subtle, Tiny 3-Section Stats Box in Lower-Right Corner */}
-      <div className="fixed bottom-4 right-4 z-50 bg-white/90 backdrop-blur-sm border border-black/10 rounded-lg overflow-hidden select-none shadow-sm">
+      {/* Subtle 5-Section Overview Box in Lower-Right Corner */}
+      <div className="fixed bottom-4 right-4 z-50 bg-white/95 backdrop-blur-sm border border-black/10 rounded-lg overflow-hidden select-none shadow-sm">
         <div className="h-[2px] w-full bg-[#1F1E1D]" />
-        <div className="grid grid-cols-3 divide-x divide-black/[0.08]">
+        <div className="grid grid-cols-5 divide-x divide-black/[0.08]">
           <div className="px-2.5 py-1 text-center">
             <div className="text-[11px] font-mono font-semibold text-[#1F1E1D] tabular-nums leading-tight">
               {stats.total}
@@ -1136,6 +1138,22 @@ export function QuickAddStudentsModal({
             </div>
             <div className="text-[8px] font-medium uppercase tracking-wider text-[#666664]">
               Day
+            </div>
+          </div>
+          <div className="px-2.5 py-1 text-center">
+            <div className="text-[11px] font-mono font-semibold text-[#1F1E1D] tabular-nums leading-tight">
+              {stats.males ?? 0}
+            </div>
+            <div className="text-[8px] font-medium uppercase tracking-wider text-[#666664]">
+              Male
+            </div>
+          </div>
+          <div className="px-2.5 py-1 text-center">
+            <div className="text-[11px] font-mono font-semibold text-[#1F1E1D] tabular-nums leading-tight">
+              {stats.females ?? 0}
+            </div>
+            <div className="text-[8px] font-medium uppercase tracking-wider text-[#666664]">
+              Female
             </div>
           </div>
         </div>

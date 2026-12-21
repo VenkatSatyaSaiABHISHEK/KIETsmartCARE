@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, ChevronRight, Stethoscope, Users, Bell, FileText, Activity } from "lucide-react";
+import { Menu, X, ChevronRight, Stethoscope, Users, Bell, FileText, Activity, ClipboardList } from "lucide-react";
 
 export function DoctorMasthead() {
   const pathname = usePathname();
@@ -71,6 +71,7 @@ export function DoctorMasthead() {
     { href: "/doctor/today", label: "Today's patients", icon: Users, count: 0 },
     { href: "/doctor/alerts", label: "Alerts", icon: Bell, count: openAlertCount },
     { href: "/doctor/records", label: "Records", icon: FileText, count: 0 },
+    { href: "/doctor/history-data", label: "History Data", icon: ClipboardList, count: 0 },
     { href: "/doctor/test", label: "Test Alarm", icon: Activity, count: 0 },
   ];
 

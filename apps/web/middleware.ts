@@ -18,6 +18,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/api/health') ||
     pathname.startsWith('/api/auth') ||
     pathname.startsWith('/api/student') ||
+    pathname.startsWith('/api/medicines/quick-add') ||
     pathname.startsWith('/api/clinic') ||
     pathname.startsWith('/public') ||
     pathname.endsWith('.png') ||

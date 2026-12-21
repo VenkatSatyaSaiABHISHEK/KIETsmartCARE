@@ -108,6 +108,7 @@ export default function DoctorTodayPage() {
               <th className="py-3 px-4 font-semibold">ROLL NUMBER</th>
               <th className="py-3 px-4 font-semibold">DIAGNOSIS / CONDITION</th>
               <th className="py-3 px-4 font-semibold">TIME</th>
+              <th className="py-3 px-4 font-semibold">ALARMS</th>
               <th className="py-3 px-4 font-semibold">STATUS</th>
               <th className="py-3 pr-5 text-right font-semibold">ACTION</th>
             </tr>
@@ -115,13 +116,13 @@ export default function DoctorTodayPage() {
           <tbody className="divide-y divide-black/[0.04] text-[13px] font-sans">
             {isLoading ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-neutral-500">
+                <td colSpan={7} className="py-10 text-center text-neutral-500">
                   Loading patients...
                 </td>
               </tr>
             ) : patients.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-12 text-center text-neutral-500">
+                <td colSpan={7} className="py-12 text-center text-neutral-500">
                   No patients yet today. Search a roll number on the consultation desk to begin.
                 </td>
               </tr>
@@ -134,6 +135,10 @@ export default function DoctorTodayPage() {
                   badgeColor = "bg-emerald-50 text-emerald-800 border-emerald-200/80";
                   dotColor = "bg-emerald-500";
                   statusWord = "Recovered";
+                } else if (p.status === "completed") {
+                  badgeColor = "bg-emerald-50 text-emerald-800 border-emerald-200/80";
+                  dotColor = "bg-emerald-500";
+                  statusWord = "Completed";
                 } else if (p.status === "needs_attention" || p.status === "not_recovered") {
                   badgeColor = "bg-rose-50 text-rose-800 border-rose-200/80";
                   dotColor = "bg-rose-500";
@@ -155,6 +160,17 @@ export default function DoctorTodayPage() {
                     <td className="py-3 px-4 text-neutral-600 font-medium">{p.problem}</td>
                     <td className="py-3 px-4 font-mono text-[12px] text-neutral-500 tabular-nums">
                       {p.consultation_time}
+                    </td>
+                    <td className="py-3 px-4">
+                      {p.doses_total > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                          ✓ {p.doses_taken >= p.doses_total ? `Done (${p.doses_taken}/${p.doses_total})` : `Set (${p.doses_taken}/${p.doses_total})`}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-neutral-100 text-neutral-600 border border-neutral-200">
+                          SOS / History
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badgeColor}`}>

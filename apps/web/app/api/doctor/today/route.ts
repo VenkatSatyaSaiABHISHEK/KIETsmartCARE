@@ -114,8 +114,38 @@ export async function GET(req: NextRequest) {
       .in("doctor_id", candidateDoctorIds)
       .in("status", ["open", "in_progress"]);
 
+    // 5. Fetch alarm / dose scheduling stats for today's visits
+    const visitIds = (visits || []).map((v: any) => v.id);
+    const visitDoseMap = new Map<string, { total: number; taken: number }>();
+    if (visitIds.length > 0) {
+      const { data: vms } = await supabase
+        .from("visit_medications")
+        .select("id, visit_id")
+        .in("visit_id", visitIds);
+      const vmToVisit = new Map<string, string>();
+      for (const vm of vms || []) {
+        vmToVisit.set(vm.id, vm.visit_id);
+      }
+      const vmIds = Array.from(vmToVisit.keys());
+      if (vmIds.length > 0) {
+        const { data: scheds } = await supabase
+          .from("dose_schedule")
+          .select("id, visit_medication_id, dose_events(id, response)")
+          .in("visit_medication_id", vmIds);
+        for (const d of scheds || []) {
+          const vId = vmToVisit.get(d.visit_medication_id);
+          if (!vId) continue;
+          const prev = visitDoseMap.get(vId) || { total: 0, taken: 0 };
+          prev.total += 1;
+          if (d.dose_events && d.dose_events.length > 0) prev.taken += 1;
+          visitDoseMap.set(vId, prev);
+        }
+      }
+    }
+
     const todayPatients = (visits || []).map((v: any) => {
       const s = Array.isArray(v.students) ? v.students[0] : v.students;
+      const dStats = visitDoseMap.get(v.id) || { total: 0, taken: 0 };
       return {
         id: v.id,
         student_id: s?.id,
@@ -132,7 +162,13 @@ export async function GET(req: NextRequest) {
           minute: "2-digit",
           hour12: true,
         }),
-        status: v.status || "active",
+        status:
+          dStats.total > 0 && dStats.taken >= dStats.total
+            ? "completed"
+            : v.status || "active",
+        doses_total: dStats.total,
+        doses_taken: dStats.taken,
+        alarm_set: dStats.total > 0,
       };
     });
 

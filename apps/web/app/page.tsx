@@ -24,7 +24,9 @@ export default function PinLoginPage() {
     total: number;
     hostlers: number;
     dayScholars: number;
-  }>({ total: 0, hostlers: 0, dayScholars: 0 });
+    males: number;
+    females: number;
+  }>({ total: 0, hostlers: 0, dayScholars: 0, males: 0, females: 0 });
 
   useEffect(() => {
     fetch("/api/students/quick-add", { cache: "no-store" })
@@ -35,6 +37,8 @@ export default function PinLoginPage() {
             total: data.total,
             hostlers: data.hostlers || 0,
             dayScholars: data.dayScholars || 0,
+            males: data.males || 0,
+            females: data.females || 0,
           });
         }
       })

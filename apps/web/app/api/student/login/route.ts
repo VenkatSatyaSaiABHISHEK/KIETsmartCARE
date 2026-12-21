@@ -48,7 +48,6 @@ export async function POST(req: NextRequest) {
         emergency_contact,
         photo_path,
         status,
-        user_id,
         profile_id,
         student_meal_times ( breakfast, lunch, dinner )
       `)
@@ -82,7 +81,7 @@ export async function POST(req: NextRequest) {
 
     // Check if student already set a custom password in Supabase Auth
     const enteredPass = typeof password === "string" ? password.trim() : "";
-    const authId = (student as any).user_id || student.profile_id;
+    const authId = student.profile_id;
     let passwordAlreadySet = false;
     let authEmail = `${cleanRoll.toLowerCase()}@students.kiet.local`;
 

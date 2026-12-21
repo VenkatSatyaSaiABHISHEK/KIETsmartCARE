@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
     const supabase = createAdminClient();
 
-    let query = supabase.from("students").select("id, roll_number, user_id, name");
+    let query = supabase.from("students").select("id, roll_number, profile_id, name");
     if (studentId) {
       query = query.eq("id", studentId);
     } else {
@@ -63,9 +63,9 @@ export async function POST(req: NextRequest) {
       .eq("id", student.id);
 
     // 3. Delete Supabase Auth user if linked
-    if (student.user_id) {
-      await supabase.auth.admin.deleteUser(student.user_id).catch(() => {});
-      await supabase.from("profiles").delete().eq("id", student.user_id);
+    if (student.profile_id) {
+      await supabase.auth.admin.deleteUser(student.profile_id).catch(() => {});
+      await supabase.from("profiles").delete().eq("id", student.profile_id);
     }
 
     return NextResponse.json(

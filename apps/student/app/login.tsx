@@ -65,11 +65,6 @@ export default function LoginScreen() {
         return;
       }
 
-      if (result.session?.is_first_login) {
-        setIsFirstLoginChange(true);
-        return;
-      }
-
       enableAudioAndNotifications().catch(() => {});
       router.replace('/setup');
     } catch {

@@ -6,27 +6,47 @@ import { PinAuthService } from "@/lib/auth/pin-service";
 export const dynamic = "force-dynamic";
 
 async function getStudentStats(supabase: ReturnType<typeof createAdminClient>) {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("students")
-    .select("id, residence_type")
+    .select("id, residence_type, gender")
     .eq("status", "active");
 
+  if (error && error.code === "42703") {
+    const fallback = await supabase
+      .from("students")
+      .select("id, residence_type")
+      .eq("status", "active");
+    if (fallback.error) {
+      const { count } = await supabase
+        .from("students")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "active");
+      return { total: count || 0, hostlers: 0, dayScholars: count || 0, males: 0, females: 0 };
+    }
+    data = (fallback.data || []).map((r: any) => ({ ...r, gender: null }));
+    error = null;
+  }
+
   if (error) {
-    // Safe fallback if residence_type column is not present
     const { count } = await supabase
       .from("students")
       .select("id", { count: "exact", head: true })
       .eq("status", "active");
-    return { total: count || 0, hostlers: 0, dayScholars: count || 0 };
+    return { total: count || 0, hostlers: 0, dayScholars: count || 0, males: 0, females: 0 };
   }
 
   const rows = data || [];
   let hostlers = 0;
+  let males = 0;
+  let females = 0;
   for (const r of rows) {
     if (r.residence_type === "hostler") hostlers++;
+    const g = String((r as any).gender || "").trim().toLowerCase();
+    if (g.startsWith("m")) males++;
+    else if (g.startsWith("f")) females++;
   }
   const dayScholars = Math.max(0, rows.length - hostlers);
-  return { total: rows.length, hostlers, dayScholars };
+  return { total: rows.length, hostlers, dayScholars, males, females };
 }
 
 export async function GET(req: NextRequest) {
@@ -56,7 +76,7 @@ export async function GET(req: NextRequest) {
       .select("id, roll_number, name, branch, year, residence_type, room_number, phone, gender, email, created_at")
       .eq("status", "active")
       .order("created_at", { ascending: false })
-      .limit(500);
+      .limit(2000);
 
     if (error && error.code === "42703") {
       // Fallback if gender / email / residence_type / room_number columns are not yet present
@@ -65,7 +85,7 @@ export async function GET(req: NextRequest) {
         .select("id, roll_number, name, branch, year, phone, created_at")
         .eq("status", "active")
         .order("created_at", { ascending: false })
-        .limit(500);
+        .limit(2000);
       students = (fallback.data || []).map((s: any) => ({
         ...s,
         residence_type: null,
