@@ -14,12 +14,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Clock, LogOut, Pill } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { AuthService } from '../../src/services/auth';
 import { NextDoseCard } from '../../src/components/NextDoseCard';
 import { RecoveryCard } from '../../src/components/RecoveryCard';
 import { TodayTimeline } from '../../src/components/TodayTimeline';
 import { HomeSkeletonLoader } from '../../src/components/SkeletonLoader';
-import { StudentApi } from '../../src/services/student-api';
+import { StudentApi, getApiBaseUrl } from '../../src/services/student-api';
 import { ReminderEngine } from '../../src/services/reminder-engine';
 import {
   DoseScheduleRecord,
@@ -61,6 +62,33 @@ export default function StudentHomeScreen() {
   // Track answered doses to avoid poll overwrite
   const answeredStatusRef = useRef<Map<string, 'taken' | 'taken_late' | 'not_taken'>>(new Map());
   const dosesRef = useRef<DoseScheduleRecord[]>([]);
+  const pushRegisteredRef = useRef(false);
+
+  // Register FCM/Expo Push Token automatically on Home mount so closed-app wakes work
+  useEffect(() => {
+    if (Platform.OS === 'web' || pushRegisteredRef.current || !profile?.roll_number) return;
+    pushRegisteredRef.current = true;
+    (async () => {
+      try {
+        await ReminderEngine.init();
+        const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+        const tokenData = await Notifications.getExpoPushTokenAsync(
+          projectId ? { projectId } : undefined
+        );
+        if (tokenData?.data) {
+          await fetch(`${getApiBaseUrl()}/api/student/alarms`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              roll_number: profile.roll_number,
+              expo_push_token: tokenData.data,
+              platform: Platform.OS,
+            }),
+          }).catch(() => {});
+        }
+      } catch {}
+    })();
+  }, [profile?.roll_number]);
 
   // Keep ref up to date on each state change
   useEffect(() => {
