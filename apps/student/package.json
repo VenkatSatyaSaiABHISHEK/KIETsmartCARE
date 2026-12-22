@@ -28,6 +28,7 @@
     "expo-router": "~4.0.17",
     "expo-secure-store": "~14.0.1",
     "expo-status-bar": "~2.0.1",
+    "expo-task-manager": "~12.0.6",
     "kiet-smart-care": "file:../..",
     "lucide-react-native": "^0.475.0",
     "query-string": "7.1.3",

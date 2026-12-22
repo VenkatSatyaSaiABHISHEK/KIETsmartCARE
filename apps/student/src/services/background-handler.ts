@@ -1,6 +1,26 @@
 import { Platform } from 'react-native';
+import * as TaskManager from 'expo-task-manager';
+import * as Notifications from 'expo-notifications';
 import { ReminderEngine } from './reminder-engine';
 import { StudentApi } from './student-api';
+
+const BACKGROUND_NOTIFICATION_TASK = 'KIET_BACKGROUND_NOTIFICATION_SYNC';
+
+if (Platform.OS !== 'web' && !TaskManager.isTaskDefined(BACKGROUND_NOTIFICATION_TASK)) {
+  TaskManager.defineTask(BACKGROUND_NOTIFICATION_TASK, async ({ error }) => {
+    if (error) return;
+    try {
+      const bundle = await StudentApi.getDashboardBundle(true);
+      if (bundle?.doses && bundle.doses.length > 0 && bundle.profile) {
+        await ReminderEngine.syncAndScheduleAll(
+          bundle.doses,
+          bundle.profile.meal_times,
+          bundle.profile
+        );
+      }
+    } catch {}
+  });
+}
 
 /**
  * Android Background Event Handler & Foreground Service
@@ -8,6 +28,10 @@ import { StudentApi } from './student-api';
  */
 export function registerBackgroundServices() {
   if (Platform.OS !== 'android') return;
+
+  try {
+    Notifications.registerTaskAsync(BACKGROUND_NOTIFICATION_TASK).catch(() => {});
+  } catch {}
 
   try {
     const notifee = require('@notifee/react-native').default;
