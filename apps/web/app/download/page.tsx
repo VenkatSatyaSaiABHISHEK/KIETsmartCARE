@@ -37,7 +37,7 @@ export default function DownloadStudentAppPage() {
         {/* Header */}
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/[0.05] text-[11px] font-bold uppercase tracking-widest text-[#111111]">
-            KIET Group of Institutions
+            KIET SMARTCITY LAB
           </div>
           <h1 className="font-serif text-[34px] sm:text-[40px] font-semibold tracking-tight text-[#0F1B33] leading-tight">
             KIET Healthcare App
