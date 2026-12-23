@@ -11,10 +11,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Clock, LogOut, Pill } from 'lucide-react-native';
+import { Clock, LogOut, Pill, Download } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import * as Application from 'expo-application';
+import { Linking } from 'react-native';
 import { AuthService } from '../../src/services/auth';
 import { NextDoseCard } from '../../src/components/NextDoseCard';
 import { RecoveryCard } from '../../src/components/RecoveryCard';
@@ -56,6 +58,11 @@ export default function StudentHomeScreen() {
   const [activeRxCount, setActiveRxCount] = useState<number>(0);
   const [sosMedicines, setSosMedicines] = useState<PrescriptionRecord['medicines']>([]);
   const [recoveryInquiry, setRecoveryInquiry] = useState<RecoveryInquiry | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<{
+    latest_version: string;
+    apk_url: string;
+    release_notes?: string;
+  } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -63,6 +70,28 @@ export default function StudentHomeScreen() {
   const answeredStatusRef = useRef<Map<string, 'taken' | 'taken_late' | 'not_taken'>>(new Map());
   const dosesRef = useRef<DoseScheduleRecord[]>([]);
   const pushRegisteredRef = useRef(false);
+
+  // Check once per launch if a newer APK update is published via /api/student/app-version
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    fetch(`${getApiBaseUrl()}/api/student/app-version`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data?.latest_version_code || !data?.apk_url) return;
+        const currentCode =
+          Number(Application.nativeBuildVersion) ||
+          Number(Constants.expoConfig?.android?.versionCode) ||
+          2;
+        if (Number(data.latest_version_code) > currentCode) {
+          setUpdateInfo({
+            latest_version: data.latest_version || 'New',
+            apk_url: data.apk_url,
+            release_notes: data.release_notes,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Register FCM/Expo Push Token automatically on Home mount so closed-app wakes work
   useEffect(() => {
@@ -503,6 +532,29 @@ export default function StudentHomeScreen() {
 
             {/* 2. Main Action Cards */}
             <View style={styles.cardSection}>
+              {updateInfo && (
+                <TouchableOpacity
+                  style={styles.updateBanner}
+                  onPress={() => Linking.openURL(updateInfo.apk_url).catch(() => {})}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.updateIconBox}>
+                    <Download size={16} color="#FFFFFF" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.updateTitle}>
+                      Update Available (v{updateInfo.latest_version})
+                    </Text>
+                    <Text style={styles.updateSub} numberOfLines={2}>
+                      {updateInfo.release_notes || 'Tap to download the latest KIET Healthcare APK.'}
+                    </Text>
+                  </View>
+                  <View style={styles.updateBtnPill}>
+                    <Text style={styles.updateBtnText}>Update</Text>
+                  </View>
+                </TouchableOpacity>
+              )}
+
               {recoveryInquiry && (
                 <RecoveryCard
                   inquiry={recoveryInquiry}
@@ -652,6 +704,45 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#64748B',
     marginTop: 2,
+  },
+  updateBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#0F172A',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 12,
+  },
+  updateIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  updateTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  updateSub: {
+    fontSize: 11,
+    color: '#CBD5E1',
+    marginTop: 2,
+  },
+  updateBtnPill: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  updateBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0F172A',
   },
   liveClockBadge: {
     flexDirection: 'row',
