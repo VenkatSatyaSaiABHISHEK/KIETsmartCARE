@@ -135,14 +135,47 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = createAdminClient();
+
+    // Pre-check mode: inspect duplicates without modifying anything
+    if (body.mode === "check") {
+      const uniqueRolls = Array.from(
+        new Set(
+          list
+            .map((item) => (item.roll_number || "").trim().toUpperCase())
+            .filter(Boolean)
+        )
+      );
+      const { data: existingRows } = await supabase
+        .from("students")
+        .select("roll_number")
+        .in("roll_number", uniqueRolls);
+
+      const existingSet = new Set(
+        (existingRows || []).map((r: any) => String(r.roll_number || "").toUpperCase())
+      );
+      const existingRolls = uniqueRolls.filter((r) => existingSet.has(r));
+      return NextResponse.json({
+        check: true,
+        totalInFile: uniqueRolls.length,
+        existingCount: existingRolls.length,
+        newCount: Math.max(0, uniqueRolls.length - existingRolls.length),
+        existingRolls,
+      });
+    }
+
+    const duplicateMode: "add_only_new" | "upsert_all" =
+      body.duplicateMode === "upsert_all" ? "upsert_all" : "add_only_new";
+
     let addedCount = 0;
+    let updatedCount = 0;
     const skippedRolls: string[] = [];
     const errors: string[] = [];
 
     for (const item of list) {
       const name = (item.name || "").trim();
       const cleanRoll = (item.roll_number || "").trim().toUpperCase();
-      const branch = (item.branch || "").trim().toUpperCase();
+      const rawBranch = (item.branch || "").trim().toUpperCase();
+      const branch = rawBranch === "AID" ? "AIDS" : rawBranch;
       const year = Number(item.year) || 1;
       const residenceType = item.residence_type === "hostler" ? "hostler" : "day_scholar";
       const roomNumber = residenceType === "hostler" ? (item.room_number || "").trim() || null : null;
@@ -170,7 +203,33 @@ export async function POST(req: NextRequest) {
         .maybeSingle();
 
       if (existing) {
-        skippedRolls.push(cleanRoll);
+        if (duplicateMode === "add_only_new") {
+          skippedRolls.push(cleanRoll);
+          continue;
+        }
+        // Update existing student fields without deleting or overwriting with empty values
+        const updatePayload: Record<string, any> = {
+          name,
+          year: Math.min(4, Math.max(1, year)),
+          residence_type: residenceType,
+          room_number: roomNumber,
+          updated_at: new Date().toISOString(),
+        };
+        if (branch) updatePayload.branch = branch;
+        if (phone) updatePayload.phone = phone;
+        if (gender) updatePayload.gender = gender;
+        if (email) updatePayload.email = email;
+
+        const { error: updErr } = await supabase
+          .from("students")
+          .update(updatePayload)
+          .eq("id", existing.id);
+
+        if (updErr) {
+          errors.push(`${cleanRoll}: ${updErr.message}`);
+        } else {
+          updatedCount++;
+        }
         continue;
       }
 
@@ -190,10 +249,12 @@ export async function POST(req: NextRequest) {
       });
 
       if (authErr) {
-        const { data: userList } = await supabase.auth.admin.listUsers();
-        const match = userList?.users?.find((u) => u.email === cleanEmail);
-        if (match) {
-          authUserId = match.id;
+        const { data: linkData } = await supabase.auth.admin.generateLink({
+          type: "magiclink",
+          email: cleanEmail,
+        });
+        if (linkData?.user?.id) {
+          authUserId = linkData.user.id;
         } else {
           errors.push(`${cleanRoll}: ${authErr.message}`);
           continue;
@@ -294,8 +355,9 @@ export async function POST(req: NextRequest) {
 
     const stats = await getStudentStats(supabase);
     return NextResponse.json({
-      success: addedCount > 0,
+      success: addedCount > 0 || updatedCount > 0,
       addedCount,
+      updatedCount,
       skippedRolls,
       errors,
       stats,

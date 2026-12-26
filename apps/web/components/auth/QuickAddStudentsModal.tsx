@@ -69,10 +69,18 @@ export function QuickAddStudentsModal({
     fileName: string;
     totalInFile: number;
     addedCount: number;
+    updatedCount: number;
     skippedCount: number;
     errorCount: number;
     totalInDb: number;
   } | null>(null);
+  const [excelCheckInfo, setExcelCheckInfo] = useState<{
+    fileName: string;
+    totalInFile: number;
+    existingCount: number;
+    newCount: number;
+  } | null>(null);
+  const [pendingDuplicateMode, setPendingDuplicateMode] = useState<"add_only_new" | "upsert_all" | null>(null);
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [adminPin, setAdminPin] = useState("");
   const [adminPinError, setAdminPinError] = useState<string | null>(null);
@@ -810,6 +818,8 @@ export function QuickAddStudentsModal({
                         if (!file) return;
                         setFeedback(null);
                         setExcelUploadSummary(null);
+                        setExcelCheckInfo(null);
+                        setPendingDuplicateMode(null);
                         setExcelFileName(file.name);
                         setIsSubmitting(true);
                         try {
@@ -818,6 +828,7 @@ export function QuickAddStudentsModal({
                           const sheet = wb.Sheets[wb.SheetNames[0]];
                           const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: "" });
                           const parsed: typeof excelStudents = [];
+                          const seenInFile = new Set<string>();
                           for (const r of rawRows) {
                             const keys = Object.keys(r);
                             const findCol = (re: RegExp) => keys.find((k) => re.test(k.trim()));
@@ -833,7 +844,8 @@ export function QuickAddStudentsModal({
 
                             const roll = String(r[rollKey] ?? "").trim().toUpperCase();
                             const name = String(r[nameKey] ?? "").trim();
-                            if (!roll || !name) continue;
+                            if (!roll || !name || seenInFile.has(roll)) continue;
+                            seenInFile.add(roll);
 
                             const rawRes = resKey ? String(r[resKey] ?? "").trim().toLowerCase() : "";
                             const isHostler = rawRes.includes("hostel") || rawRes === "hostler";
@@ -851,12 +863,16 @@ export function QuickAddStudentsModal({
 
                             const rawPhone = phoneKey ? String(r[phoneKey] ?? "").trim() : "";
                             const rawEmail = emailKey ? String(r[emailKey] ?? "").trim().toLowerCase() : "";
+                            const rawBranch = (branchKey ? String(r[branchKey] ?? "") : "").trim().toUpperCase();
+                            const branch = rawBranch === "AID" ? "AIDS" : rawBranch;
+                            const yearMatch = yearKey && r[yearKey] ? String(r[yearKey]).match(/\d+/) : null;
+                            const parsedYear = yearMatch ? Math.min(4, Math.max(1, parseInt(yearMatch[0], 10))) : 1;
 
                             parsed.push({
                               roll_number: roll,
                               name,
-                              branch: (branchKey ? String(r[branchKey] ?? "") : "").trim().toUpperCase(),
-                              year: Number(yearKey && r[yearKey] ? r[yearKey] : 1) || 1,
+                              branch,
+                              year: parsedYear,
                               residence_type: isHostler ? "hostler" : "day_scholar",
                               room_number: isHostler && roomKey ? String(r[roomKey] ?? "").trim() : "",
                               phone: rawPhone,
@@ -868,50 +884,28 @@ export function QuickAddStudentsModal({
                             setFeedback({ type: "error", text: "No valid student rows found. Use Roll Number and Name columns." });
                             setExcelStudents([]);
                           } else {
-                            // Upload directly to the student database on file selection
-                            const res = await fetch("/api/students/quick-add", {
+                            // Step 1: Pre-check duplicates against Supabase without deleting or modifying data
+                            const checkRes = await fetch("/api/students/quick-add", {
                               method: "POST",
                               headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ students: parsed }),
+                              body: JSON.stringify({ mode: "check", students: parsed }),
                             });
-                            const data = await res.json();
-                            if (data.stats) onAdded(data.stats);
-
-                            const addedCount = Number(data.addedCount || 0);
-                            const skippedCount = Array.isArray(data.skippedRolls) ? data.skippedRolls.length : 0;
-                            const errorCount = Array.isArray(data.errors) ? data.errors.length : 0;
-                            const totalInDb = Number(data.stats?.total ?? stats.total);
-
-                            setExcelUploadSummary({
-                              fileName: file.name,
-                              totalInFile: parsed.length,
-                              addedCount,
-                              skippedCount,
-                              errorCount,
-                              totalInDb,
-                            });
-                            setExcelStudents([]);
-
-                            if (addedCount > 0) {
-                              setFeedback({
-                                type: "success",
-                                text: `Uploaded directly to database: ${addedCount} student${addedCount === 1 ? "" : "s"} added from ${file.name}${skippedCount > 0 ? ` (${skippedCount} already existed)` : ""}.`,
-                              });
-                              if (isAdminUnlocked) {
-                                fetchAdminStudents().catch(() => {});
-                              }
+                            const checkData = await checkRes.json();
+                            if (!checkRes.ok || !checkData.check) {
+                              setFeedback({ type: "error", text: checkData.error || "Could not check file against database." });
+                              setExcelStudents([]);
                             } else {
-                              setFeedback({
-                                type: "error",
-                                text:
-                                  skippedCount > 0
-                                    ? `All ${skippedCount} students from ${file.name} were already in the database.`
-                                    : data.errors?.[0] || data.error || "Could not upload students.",
+                              setExcelStudents(parsed);
+                              setExcelCheckInfo({
+                                fileName: file.name,
+                                totalInFile: checkData.totalInFile ?? parsed.length,
+                                existingCount: checkData.existingCount ?? 0,
+                                newCount: checkData.newCount ?? parsed.length,
                               });
                             }
                           }
                         } catch (err: any) {
-                          setFeedback({ type: "error", text: err?.message || "Failed to upload Excel file." });
+                          setFeedback({ type: "error", text: err?.message || "Failed to read Excel file." });
                           setExcelStudents([]);
                         } finally {
                           setIsSubmitting(false);
@@ -923,6 +917,155 @@ export function QuickAddStudentsModal({
                   </label>
                 </div>
               </div>
+
+              {excelCheckInfo && excelStudents.length > 0 && (
+                <div className="p-4 rounded-xl bg-[#FAF9F5] border border-black/15 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[13px] font-semibold text-[#1F1E1D]">
+                      Duplicate Check &bull; {excelCheckInfo.fileName}
+                    </div>
+                    <span className="text-[11px] font-medium text-[#666664]">
+                      Existing data cannot be removed — choose Add or Update
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-lg bg-white border border-black/10 py-2 px-3">
+                      <div className="text-[16px] font-bold text-[#1F1E1D] font-mono">
+                        {excelCheckInfo.totalInFile}
+                      </div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-[#666664]">
+                        In File
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-amber-200 py-2 px-3">
+                      <div className="text-[16px] font-bold text-amber-700 font-mono">
+                        {excelCheckInfo.existingCount}
+                      </div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-800/80">
+                        Already in DB
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white border border-emerald-200 py-2 px-3">
+                      <div className="text-[16px] font-bold text-emerald-700 font-mono">
+                        {excelCheckInfo.newCount}
+                      </div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-800/80">
+                        New Students
+                      </div>
+                    </div>
+                  </div>
+
+                  {!pendingDuplicateMode ? (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {excelCheckInfo.newCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingDuplicateMode("add_only_new")}
+                          className="h-9 px-4 rounded-xl bg-[#1F1E1D] text-white text-[12px] font-semibold hover:bg-black cursor-pointer"
+                        >
+                          Add Only New ({excelCheckInfo.newCount})
+                        </button>
+                      )}
+                      {excelCheckInfo.existingCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingDuplicateMode("upsert_all")}
+                          className="h-9 px-4 rounded-xl border border-black/20 bg-white text-[#1F1E1D] text-[12px] font-semibold hover:bg-neutral-50 cursor-pointer"
+                        >
+                          Add New &amp; Update Existing ({excelCheckInfo.totalInFile})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExcelCheckInfo(null);
+                          setExcelStudents([]);
+                          setPendingDuplicateMode(null);
+                        }}
+                        className="h-9 px-3 rounded-xl text-[12px] text-[#666664] hover:text-[#1F1E1D] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-[12px] font-medium text-amber-950">
+                        {pendingDuplicateMode === "add_only_new"
+                          ? `Are you sure you want to add ${excelCheckInfo.newCount} new student${excelCheckInfo.newCount === 1 ? "" : "s"} and skip ${excelCheckInfo.existingCount} existing?`
+                          : `Are you sure you want to add ${excelCheckInfo.newCount} new and update ${excelCheckInfo.existingCount} existing student${excelCheckInfo.existingCount === 1 ? "" : "s"}?`}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={async () => {
+                            setIsSubmitting(true);
+                            setFeedback(null);
+                            try {
+                              const res = await fetch("/api/students/quick-add", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  students: excelStudents,
+                                  duplicateMode: pendingDuplicateMode,
+                                }),
+                              });
+                              const data = await res.json();
+                              if (data.stats) onAdded(data.stats);
+
+                              const addedCount = Number(data.addedCount || 0);
+                              const updatedCount = Number(data.updatedCount || 0);
+                              const skippedCount = Array.isArray(data.skippedRolls) ? data.skippedRolls.length : 0;
+                              const errorCount = Array.isArray(data.errors) ? data.errors.length : 0;
+                              const totalInDb = Number(data.stats?.total ?? stats.total);
+
+                              setExcelUploadSummary({
+                                fileName: excelCheckInfo.fileName,
+                                totalInFile: excelCheckInfo.totalInFile,
+                                addedCount,
+                                updatedCount,
+                                skippedCount,
+                                errorCount,
+                                totalInDb,
+                              });
+                              setExcelStudents([]);
+                              setExcelCheckInfo(null);
+                              setPendingDuplicateMode(null);
+
+                              setFeedback({
+                                type: addedCount > 0 || updatedCount > 0 ? "success" : "error",
+                                text:
+                                  addedCount > 0 || updatedCount > 0
+                                    ? `Done: ${addedCount} added, ${updatedCount} updated, ${skippedCount} skipped.`
+                                    : data.errors?.[0] || data.error || "No new students were added.",
+                              });
+                              if (isAdminUnlocked) {
+                                fetchAdminStudents().catch(() => {});
+                              }
+                            } catch (err: any) {
+                              setFeedback({ type: "error", text: err?.message || "Failed to save students." });
+                            } finally {
+                              setIsSubmitting(false);
+                            }
+                          }}
+                          className="h-8 px-4 rounded-lg bg-emerald-700 text-white text-[12px] font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          {isSubmitting ? "Saving..." : "Confirm & Proceed"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => setPendingDuplicateMode(null)}
+                          className="h-8 px-3 rounded-lg border border-black/15 bg-white text-[12px] font-medium text-[#1F1E1D] cursor-pointer"
+                        >
+                          Back
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {excelUploadSummary && (
                 <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
