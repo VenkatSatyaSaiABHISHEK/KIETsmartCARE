@@ -1,15 +1,23 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { StudentSession } from '../types/student';
 import { supabase, getSecureSession, setSecureSession, clearSecureSession, registerDevicePushToken } from './supabase';
 import { ReminderEngine } from './reminder-engine';
 import { StudentApi, getApiBaseUrl } from './student-api';
 
+const SESSION_BACKUP_KEY = 'KIET_STUDENT_SESSION_BACKUP';
+
 export class AuthService {
   /**
-   * Get active student session from SecureStore / localStorage
+   * Get active student session from SecureStore / localStorage (with AsyncStorage fallback)
    */
   static async getCurrentSession(): Promise<StudentSession | null> {
-    const raw = await getSecureSession();
+    let raw = await getSecureSession();
+    if (!raw) {
+      try {
+        raw = await AsyncStorage.getItem(SESSION_BACKUP_KEY);
+      } catch {}
+    }
     if (!raw) return null;
     try {
       return JSON.parse(raw);
@@ -55,19 +63,27 @@ export class AuthService {
           if (res.ok && data.success && data.session) {
             const session: StudentSession = data.session;
             const isSetupVerified = await AsyncStorage.getItem(`KIET_SETUP_VERIFIED_${cleanRoll}`);
-            const isPasswordSetLocally = await AsyncStorage.getItem(`KIET_PASSWORD_SET_${cleanRoll}`);
             session.has_completed_setup = isSetupVerified === 'true';
-            if (isPasswordSetLocally === 'true') {
-              session.is_first_login = false;
-            }
+            session.is_first_login = false;
 
-            await setSecureSession(JSON.stringify(session));
+            const sessionJson = JSON.stringify(session);
+            await setSecureSession(sessionJson);
+            await AsyncStorage.setItem(SESSION_BACKUP_KEY, sessionJson).catch(() => {});
 
-            // Register push token if available
+            // Register push token immediately on login so closed-app wakes work even before opening Home
             try {
               const pushToken = await ReminderEngine.getPushToken();
               if (pushToken && session.user_id) {
                 await registerDevicePushToken(session.user_id, pushToken);
+                await fetch(`${url}/api/student/alarms`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    roll_number: session.roll_number,
+                    expo_push_token: pushToken,
+                    platform: Platform.OS,
+                  }),
+                }).catch(() => {});
               }
             } catch (e) {
               console.warn('Push token registration skipped:', e);
@@ -104,7 +120,6 @@ export class AuthService {
         };
       }
 
-      const isFirstLogin = password === 'kiet123' || password === 'welcome';
       const isSetupVerified = await AsyncStorage.getItem(`KIET_SETUP_VERIFIED_${cleanRoll}`);
 
       const session: StudentSession = {
@@ -112,12 +127,14 @@ export class AuthService {
         roll_number: studentRecord.roll_number,
         full_name: studentRecord.name,
         email: `${cleanRoll.toLowerCase()}@kiet.edu`,
-        is_first_login: isFirstLogin,
+        is_first_login: false,
         has_consented: true,
         has_completed_setup: isSetupVerified === 'true',
       };
 
-      await setSecureSession(JSON.stringify(session));
+      const sessionJson = JSON.stringify(session);
+      await setSecureSession(sessionJson);
+      await AsyncStorage.setItem(SESSION_BACKUP_KEY, sessionJson).catch(() => {});
       return { success: true, session };
     } catch (e: any) {
       console.warn('Student login error:', e);
@@ -249,9 +266,11 @@ export class AuthService {
       // ignore
     }
     try {
-      const AsyncStorage = require('@react-native-async-storage/async-storage').default;
       const keys = ['profile', 'doses', 'prescriptions', 'history', 'recoveryInquiry'];
-      await AsyncStorage.multiRemove(keys.map((k: string) => `KIET_CACHE_${k}`));
+      await AsyncStorage.multiRemove([
+        ...keys.map((k: string) => `KIET_CACHE_${k}`),
+        SESSION_BACKUP_KEY,
+      ]);
     } catch { }
     await clearSecureSession();
   }

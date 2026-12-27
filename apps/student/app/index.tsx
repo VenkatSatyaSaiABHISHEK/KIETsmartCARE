@@ -12,7 +12,7 @@ export default function EntryRouterScreen() {
       try {
         const session = await AuthService.getCurrentSession();
         if (cancelled) return;
-        if (!session || session.is_first_login) {
+        if (!session) {
           router.replace('/login');
           return;
         }

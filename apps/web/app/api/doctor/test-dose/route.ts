@@ -218,7 +218,17 @@ export async function POST(req: NextRequest) {
         .map((d: any) => d.expo_push_token)
         .filter((t: string) => t && t.startsWith("ExponentPushToken["));
       if (tokens.length > 0) {
-        const messages = tokens.map((to: string) => ({
+        const silentSyncMessages = tokens.map((to: string) => ({
+          to,
+          priority: "high",
+          _contentAvailable: true,
+          data: {
+            type: "SYNC_ALARMS",
+            doseId: scheduledDose.id,
+            studentId: student.id,
+          },
+        }));
+        const alertMessages = tokens.map((to: string) => ({
           to,
           title: "Test Alarm Scheduled",
           body: `${tabletLabel} scheduled for ${scheduledTimeIST}.`,
@@ -234,7 +244,7 @@ export async function POST(req: NextRequest) {
         await fetch("https://exp.host/--/api/v2/push/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(messages),
+          body: JSON.stringify([...silentSyncMessages, ...alertMessages]),
         });
       }
     } catch {}

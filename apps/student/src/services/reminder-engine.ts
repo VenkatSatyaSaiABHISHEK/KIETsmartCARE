@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { DoseScheduleRecord, MealTimesConfig, StudentProfileData } from '../types/student';
 import { OfflineQueue } from './offline-queue';
@@ -108,7 +109,10 @@ export class ReminderEngine {
   static async getPushToken(): Promise<string | null> {
     if (Platform.OS === 'web') return null;
     try {
-      const tokenData = await Notifications.getExpoPushTokenAsync();
+      const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+      const tokenData = await Notifications.getExpoPushTokenAsync(
+        projectId ? { projectId } : undefined
+      );
       return tokenData.data;
     } catch {
       return null;
