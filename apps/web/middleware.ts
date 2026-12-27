@@ -17,6 +17,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/favicon.ico') ||
     pathname.startsWith('/api/health') ||
     pathname.startsWith('/api/auth') ||
+    pathname.startsWith('/api/cron') ||
     pathname.startsWith('/api/student') ||
     pathname.startsWith('/api/medicines/quick-add') ||
     pathname.startsWith('/api/clinic') ||

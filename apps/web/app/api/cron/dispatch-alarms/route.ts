@@ -1,0 +1,165 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export const dynamic = "force-dynamic";
+
+async function dispatchDueAlarms(req: NextRequest) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (cronSecret) {
+    const auth = req.headers.get("authorization");
+    if (auth !== `Bearer ${cronSecret}`) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+  }
+
+  try {
+    const supabase = createAdminClient();
+    const now = Date.now();
+    const windowStart = new Date(now - 90 * 1000).toISOString();
+    const windowEnd = new Date(now + 15 * 1000).toISOString();
+
+    const { data: dueDoses, error: dueErr } = await supabase
+      .from("dose_schedule")
+      .select(`
+        id,
+        student_id,
+        scheduled_at,
+        tablets,
+        group_key,
+        visit_medications ( label, dose ),
+        dose_events ( id )
+      `)
+      .gte("scheduled_at", windowStart)
+      .lte("scheduled_at", windowEnd);
+
+    if (dueErr) {
+      return NextResponse.json({ error: dueErr.message }, { status: 500 });
+    }
+
+    const unanswered = (dueDoses || []).filter(
+      (d: any) => !d.dose_events || d.dose_events.length === 0
+    );
+
+    if (unanswered.length === 0) {
+      return NextResponse.json({ success: true, dispatched: 0, message: "No due alarms" });
+    }
+
+    const doseIds = unanswered.map((d: any) => d.id);
+    const { data: alreadySent } = await supabase
+      .from("audit_logs")
+      .select("record_id")
+      .eq("table_name", "dose_schedule")
+      .eq("action", "PUSH_SENT")
+      .in("record_id", doseIds);
+
+    const sentSet = new Set((alreadySent || []).map((r: any) => r.record_id));
+    const pendingDoses = unanswered.filter((d: any) => !sentSet.has(d.id));
+
+    if (pendingDoses.length === 0) {
+      return NextResponse.json({ success: true, dispatched: 0, message: "All due alarms already sent" });
+    }
+
+    const studentIds = Array.from(new Set(pendingDoses.map((d: any) => d.student_id)));
+    const { data: devices } = await supabase
+      .from("devices")
+      .select("student_id, expo_push_token")
+      .in("student_id", studentIds);
+
+    const tokensByStudent = new Map<string, string[]>();
+    for (const dev of devices || []) {
+      const token = dev.expo_push_token;
+      if (token && token.startsWith("ExponentPushToken[")) {
+        const list = tokensByStudent.get(dev.student_id) || [];
+        if (!list.includes(token)) list.push(token);
+        tokensByStudent.set(dev.student_id, list);
+      }
+    }
+
+    const dosesByStudent = new Map<string, any[]>();
+    for (const d of pendingDoses) {
+      const list = dosesByStudent.get(d.student_id) || [];
+      list.push(d);
+      dosesByStudent.set(d.student_id, list);
+    }
+
+    const messages: any[] = [];
+    const dispatchedDoseIds: string[] = [];
+
+    for (const [studentId, studentDoses] of dosesByStudent.entries()) {
+      const tokens = tokensByStudent.get(studentId) || [];
+      if (tokens.length === 0) continue;
+
+      const medNames = studentDoses
+        .map((d: any) => d.visit_medications?.label || d.group_key || "Medicine")
+        .filter(Boolean)
+        .join(", ");
+      const idsCsv = studentDoses.map((d: any) => d.id).join(",");
+
+      for (const to of tokens) {
+        messages.push({
+          to,
+          title: "💊 Medicine Time!",
+          body: `Hello! It is your tablet time (${medNames}). Tap to mark Taken.`,
+          sound: "chime_reminder",
+          priority: "high",
+          channelId: "kiet_medicine_reminders_v5",
+          categoryId: "DOSE_REMINDER_ACTIONS",
+          data: {
+            type: "PRIMARY_REMINDER",
+            doseId: studentDoses[0].id,
+            doseIds: idsCsv,
+            studentId,
+          },
+        });
+      }
+
+      for (const d of studentDoses) {
+        dispatchedDoseIds.push(d.id);
+      }
+    }
+
+    if (messages.length > 0) {
+      const CHUNK_SIZE = 100;
+      for (let i = 0; i < messages.length; i += CHUNK_SIZE) {
+        const chunk = messages.slice(i, i + CHUNK_SIZE);
+        await fetch("https://exp.host/--/api/v2/push/send", {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Accept-Encoding": "gzip, deflate",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(chunk),
+        });
+      }
+
+      await supabase.from("audit_logs").insert(
+        dispatchedDoseIds.map((id) => ({
+          action: "PUSH_SENT",
+          table_name: "dose_schedule",
+          record_id: id,
+          metadata: { source: "cron_dispatch_alarms" },
+        }))
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      dispatched: dispatchedDoseIds.length,
+      pushMessages: messages.length,
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || "Failed to dispatch due alarms" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function GET(req: NextRequest) {
+  return dispatchDueAlarms(req);
+}
+
+export async function POST(req: NextRequest) {
+  return dispatchDueAlarms(req);
+}
