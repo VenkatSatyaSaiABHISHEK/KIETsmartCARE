@@ -78,6 +78,7 @@ export interface PushPayload {
   body?: string;
   sound?: string;
   channelId?: string;
+  dataOnly?: boolean;
   data?: Record<string, string>;
 }
 
@@ -116,7 +117,7 @@ export async function dispatchPushMessages(messages: PushPayload[]): Promise<{
                 },
               },
             };
-            if (msg.title || msg.body) {
+            if (!msg.dataOnly && (msg.title || msg.body)) {
               fcmBody.message.notification = {
                 title: msg.title || "",
                 body: msg.body || "",

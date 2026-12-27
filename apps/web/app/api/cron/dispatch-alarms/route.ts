@@ -101,14 +101,19 @@ async function dispatchDueAlarms(req: NextRequest) {
       const idsCsv = studentDoses.map((d: any) => d.id).join(",");
 
       for (const to of tokens) {
+        const title = "💊 Medicine Time!";
+        const body = `Hello! It is your tablet time (${medNames}). Swipe or tap Taken.`;
         messages.push({
           to,
-          title: "💊 Medicine Time!",
-          body: `Hello! It is your tablet time (${medNames}). Tap to mark Taken.`,
+          title,
+          body,
           sound: "chime_reminder",
           channelId: "kiet_medicine_reminders_v5",
+          dataOnly: !to.startsWith("ExponentPushToken["),
           data: {
             type: "PRIMARY_REMINDER",
+            title,
+            body,
             doseId: String(studentDoses[0].id),
             doseIds: idsCsv,
             studentId: String(studentId),
