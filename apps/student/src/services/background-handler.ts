@@ -12,6 +12,7 @@ if (Platform.OS !== 'web' && !TaskManager.isTaskDefined(BACKGROUND_NOTIFICATION_
     try {
       const bundle = await StudentApi.getDashboardBundle(true);
       if (bundle?.doses && bundle.doses.length > 0 && bundle.profile) {
+        await ReminderEngine.init();
         await ReminderEngine.syncAndScheduleAll(
           bundle.doses,
           bundle.profile.meal_times,

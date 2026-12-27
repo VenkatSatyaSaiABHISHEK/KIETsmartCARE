@@ -8,7 +8,7 @@ const PART_URLS = [
 ];
 
 export async function GET() {
-  const version = process.env.APP_LATEST_VERSION || "1.0.1";
+  const version = process.env.APP_LATEST_VERSION || "1.1.1";
   const fileName = `KIET-Healthcare-v${version}.apk`;
 
   try {

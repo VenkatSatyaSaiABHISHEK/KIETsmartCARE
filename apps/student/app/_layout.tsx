@@ -3,6 +3,9 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { registerBackgroundServices } from '../src/services/background-handler';
+
+registerBackgroundServices();
 
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => void }) {
   return (

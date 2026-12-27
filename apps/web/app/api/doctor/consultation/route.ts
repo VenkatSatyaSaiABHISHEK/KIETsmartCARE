@@ -241,6 +241,16 @@ export async function POST(req: NextRequest) {
           .map((g: any) => g.label || "Medicine")
           .filter(Boolean)
           .join(", ");
+        const silentSyncMessages = tokens.map((to: string) => ({
+          to,
+          priority: "high",
+          _contentAvailable: true,
+          data: {
+            type: "SYNC_ALARMS",
+            visitId: visit.id,
+            studentId: student_id,
+          },
+        }));
         const messages = tokens.map((to: string) => ({
           to,
           title: "New Campus Clinic Prescription",
@@ -262,7 +272,7 @@ export async function POST(req: NextRequest) {
             "Accept-Encoding": "gzip, deflate",
             "Content-Type": "application/json",
           },
-          body: JSON.stringify(messages),
+          body: JSON.stringify([...silentSyncMessages, ...messages]),
         }).catch(() => {});
       }
     } catch {
