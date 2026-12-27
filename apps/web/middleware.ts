@@ -51,7 +51,8 @@ export async function middleware(request: NextRequest) {
     pathname === '/privacy' ||
     pathname === '/terms' ||
     pathname === '/delete-account' ||
-    pathname === '/download'
+    pathname === '/download' ||
+    pathname === '/showcase'
   ) {
     return response;
   }
