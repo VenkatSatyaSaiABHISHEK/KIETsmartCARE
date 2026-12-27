@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PinAuthService } from "@/lib/auth/pin-service";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { dispatchPushMessages } from "@/lib/push/fcm";
 
 export const dynamic = "force-dynamic";
 
@@ -234,7 +235,7 @@ export async function POST(req: NextRequest) {
 
       const tokens = (devices || [])
         .map((d: any) => d.expo_push_token)
-        .filter((t: string) => t && t.startsWith("ExponentPushToken["));
+        .filter((t: string) => typeof t === "string" && t.length > 10);
 
       if (tokens.length > 0) {
         const medNames = tablet_groups
@@ -243,12 +244,10 @@ export async function POST(req: NextRequest) {
           .join(", ");
         const silentSyncMessages = tokens.map((to: string) => ({
           to,
-          priority: "high",
-          _contentAvailable: true,
           data: {
             type: "SYNC_ALARMS",
-            visitId: visit.id,
-            studentId: student_id,
+            visitId: String(visit.id),
+            studentId: String(student_id),
           },
         }));
         const messages = tokens.map((to: string) => ({
@@ -256,24 +255,15 @@ export async function POST(req: NextRequest) {
           title: "New Campus Clinic Prescription",
           body: `${primaryCategory}: ${medNames || "Medicines"} — alarms synced to your phone.`,
           sound: "chime_reminder",
-          priority: "high",
           channelId: "kiet_medicine_reminders_v5",
           data: {
             type: "NEW_PRESCRIPTION",
-            visitId: visit.id,
-            studentId: student_id,
+            visitId: String(visit.id),
+            studentId: String(student_id),
           },
         }));
 
-        await fetch("https://exp.host/--/api/v2/push/send", {
-          method: "POST",
-          headers: {
-            Accept: "application/json",
-            "Accept-Encoding": "gzip, deflate",
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify([...silentSyncMessages, ...messages]),
-        }).catch(() => {});
+        await dispatchPushMessages([...silentSyncMessages, ...messages]).catch(() => {});
       }
     } catch {
       // Non-critical

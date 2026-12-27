@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { dispatchPushMessages, PushPayload } from "@/lib/push/fcm";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +69,7 @@ async function dispatchDueAlarms(req: NextRequest) {
     const tokensByStudent = new Map<string, string[]>();
     for (const dev of devices || []) {
       const token = dev.expo_push_token;
-      if (token && token.startsWith("ExponentPushToken[")) {
+      if (typeof token === "string" && token.length > 10) {
         const list = tokensByStudent.get(dev.student_id) || [];
         if (!list.includes(token)) list.push(token);
         tokensByStudent.set(dev.student_id, list);
@@ -82,7 +83,7 @@ async function dispatchDueAlarms(req: NextRequest) {
       dosesByStudent.set(d.student_id, list);
     }
 
-    const messages: any[] = [];
+    const messages: PushPayload[] = [];
     const dispatchedDoseIds: string[] = [];
 
     for (const [studentId, studentDoses] of dosesByStudent.entries()) {
@@ -101,14 +102,12 @@ async function dispatchDueAlarms(req: NextRequest) {
           title: "💊 Medicine Time!",
           body: `Hello! It is your tablet time (${medNames}). Tap to mark Taken.`,
           sound: "chime_reminder",
-          priority: "high",
           channelId: "kiet_medicine_reminders_v5",
-          categoryId: "DOSE_REMINDER_ACTIONS",
           data: {
             type: "PRIMARY_REMINDER",
-            doseId: studentDoses[0].id,
+            doseId: String(studentDoses[0].id),
             doseIds: idsCsv,
-            studentId,
+            studentId: String(studentId),
           },
         });
       }
@@ -118,27 +117,16 @@ async function dispatchDueAlarms(req: NextRequest) {
       }
     }
 
+    let pushResult = { fcmSent: 0, expoSent: 0, errors: [] as string[] };
     if (messages.length > 0) {
-      const CHUNK_SIZE = 100;
-      for (let i = 0; i < messages.length; i += CHUNK_SIZE) {
-        const chunk = messages.slice(i, i + CHUNK_SIZE);
-        await fetch("https://exp.host/--/api/v2/push/send", {
-          method: "POST",
-          headers: {
-            Accept: "application/json",
-            "Accept-Encoding": "gzip, deflate",
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(chunk),
-        });
-      }
+      pushResult = await dispatchPushMessages(messages);
 
       await supabase.from("audit_logs").insert(
         dispatchedDoseIds.map((id) => ({
           action: "PUSH_SENT",
           table_name: "dose_schedule",
           record_id: id,
-          metadata: { source: "cron_dispatch_alarms" },
+          metadata: { source: "cron_dispatch_alarms", pushResult },
         }))
       );
     }
@@ -147,6 +135,7 @@ async function dispatchDueAlarms(req: NextRequest) {
       success: true,
       dispatched: dispatchedDoseIds.length,
       pushMessages: messages.length,
+      pushResult,
     });
   } catch (err: any) {
     return NextResponse.json(

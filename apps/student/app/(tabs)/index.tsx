@@ -100,17 +100,14 @@ export default function StudentHomeScreen() {
     (async () => {
       try {
         await ReminderEngine.init();
-        const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-        const tokenData = await Notifications.getExpoPushTokenAsync(
-          projectId ? { projectId } : undefined
-        );
-        if (tokenData?.data) {
+        const pushToken = await ReminderEngine.getPushToken();
+        if (pushToken) {
           await fetch(`${getApiBaseUrl()}/api/student/alarms`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               roll_number: profile.roll_number,
-              expo_push_token: tokenData.data,
+              expo_push_token: pushToken,
               platform: Platform.OS,
             }),
           }).catch(() => {});

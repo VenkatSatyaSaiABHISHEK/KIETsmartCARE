@@ -1,11 +1,32 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as Notifications from 'expo-notifications';
 import { registerBackgroundServices } from '../src/services/background-handler';
+import { ReminderEngine } from '../src/services/reminder-engine';
+import { StudentApi } from '../src/services/student-api';
 
 registerBackgroundServices();
+
+async function handleExpoNotifResponse(response: Notifications.NotificationResponse | null) {
+  if (!response) return;
+  const data: any = response.notification?.request?.content?.data || {};
+  const isDose = data.type === 'PRIMARY_REMINDER' || data.type === 'FOLLOWUP_REMINDER';
+  const idsStr = String(data.doseIds || data.doseId || '');
+  const doseIds = idsStr.split(',').filter(Boolean);
+  if (!isDose || doseIds.length === 0) return;
+
+  const actionId = response.actionIdentifier;
+  const answer: 'taken' | 'not_taken' = actionId === 'not_taken' ? 'not_taken' : 'taken';
+  await Promise.all(
+    doseIds.map(async (id) => {
+      await ReminderEngine.recordDoseResponse(id, answer).catch(() => {});
+      await StudentApi.submitDoseAnswer(id, answer).catch(() => {});
+    })
+  );
+}
 
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => void }) {
   return (
@@ -20,6 +41,17 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => voi
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    Notifications.getLastNotificationResponseAsync()
+      .then((res) => handleExpoNotifResponse(res))
+      .catch(() => {});
+    const sub = Notifications.addNotificationResponseReceivedListener((res) => {
+      handleExpoNotifResponse(res).catch(() => {});
+    });
+    return () => sub.remove();
+  }, []);
+
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />

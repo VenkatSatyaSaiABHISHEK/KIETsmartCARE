@@ -109,6 +109,12 @@ export class ReminderEngine {
   static async getPushToken(): Promise<string | null> {
     if (Platform.OS === 'web') return null;
     try {
+      const deviceToken = await Notifications.getDevicePushTokenAsync();
+      if (typeof deviceToken?.data === 'string' && deviceToken.data.length > 10) {
+        return deviceToken.data;
+      }
+    } catch {}
+    try {
       const projectId = Constants.expoConfig?.extra?.eas?.projectId;
       const tokenData = await Notifications.getExpoPushTokenAsync(
         projectId ? { projectId } : undefined

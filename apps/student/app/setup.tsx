@@ -92,21 +92,18 @@ export default function SetupScreen() {
         await ReminderEngine.syncAndScheduleAll(doses, mealTimes, profile).catch(() => {});
       }
 
-      // Register Expo Push Token for remote prescriptions from campus clinic
+      // Register native FCM Push Token for remote prescriptions from campus clinic
       if (Platform.OS !== 'web') {
         try {
           const session = await AuthService.getCurrentSession();
-          const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-          const tokenData = await Notifications.getExpoPushTokenAsync(
-            projectId ? { projectId } : undefined
-          );
-          if (tokenData?.data && session?.roll_number) {
+          const pushToken = await ReminderEngine.getPushToken();
+          if (pushToken && session?.roll_number) {
             await fetch(`${getApiBaseUrl()}/api/student/alarms`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 roll_number: session.roll_number,
-                expo_push_token: tokenData.data,
+                expo_push_token: pushToken,
                 platform: Platform.OS,
               }),
             }).catch(() => {});

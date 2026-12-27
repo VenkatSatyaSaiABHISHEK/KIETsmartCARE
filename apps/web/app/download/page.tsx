@@ -12,8 +12,8 @@ interface AppVersionInfo {
 
 export default function DownloadStudentAppPage() {
   const [info, setInfo] = useState<AppVersionInfo>({
-    latest_version: "1.1.1",
-    latest_version_code: 3,
+    latest_version: "1.1.2",
+    latest_version_code: 4,
     apk_url: "/api/student/download-apk",
     release_notes:
       "Exact-minute medicine reminders, tap-to-mark Taken notifications, and instant schedule sync.",
