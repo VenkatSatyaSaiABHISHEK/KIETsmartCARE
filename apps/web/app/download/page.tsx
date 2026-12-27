@@ -14,8 +14,7 @@ export default function DownloadStudentAppPage() {
   const [info, setInfo] = useState<AppVersionInfo>({
     latest_version: "1.0.1",
     latest_version_code: 2,
-    apk_url:
-      "https://github.com/VenkatSatyaSaiABHISHEK/KIETsmartCARE/releases/latest/download/KHC2.apk",
+    apk_url: "/api/student/download-apk",
     release_notes:
       "Exact-minute medicine reminders, tap-to-mark Taken notifications, and instant schedule sync.",
   });
@@ -68,7 +67,8 @@ export default function DownloadStudentAppPage() {
           </p>
 
           <a
-            href={info.apk_url}
+            href="/api/student/download-apk"
+            download={`KIET-Healthcare-v${info.latest_version}.apk`}
             className="w-full h-12 rounded-2xl bg-[#0F172A] text-white text-[15px] font-semibold hover:bg-black transition-colors flex items-center justify-center gap-2.5 shadow-sm"
           >
             <Download className="w-4 h-4" />

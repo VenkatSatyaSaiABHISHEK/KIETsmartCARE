@@ -18,7 +18,7 @@ export async function GET() {
   const minSupportedVersionCode = Number(process.env.APP_MIN_VERSION_CODE || "1");
   const apkUrl =
     process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL ||
-    "https://github.com/VenkatSatyaSaiABHISHEK/KIETsmartCARE/releases/latest/download/KHC2.apk";
+    "https://kiet-smart-care.vercel.app/api/student/download-apk";
   const downloadPageUrl = "https://kiet-smart-care.vercel.app/download";
   const releaseNotes =
     process.env.APP_RELEASE_NOTES ||
