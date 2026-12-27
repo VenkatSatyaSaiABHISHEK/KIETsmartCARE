@@ -238,10 +238,7 @@ export async function POST(req: NextRequest) {
         .filter((t: string) => typeof t === "string" && t.length > 10);
 
       if (tokens.length > 0) {
-        const medNames = tablet_groups
-          .map((g: any) => g.label || "Medicine")
-          .filter(Boolean)
-          .join(", ");
+        // Send ONLY a silent data-only sync when prescribed at 1:33 so the phone stays quiet until the scheduled dose time (e.g. 1:37)
         const silentSyncMessages = tokens.map((to: string) => ({
           to,
           data: {
@@ -250,20 +247,8 @@ export async function POST(req: NextRequest) {
             studentId: String(student_id),
           },
         }));
-        const messages = tokens.map((to: string) => ({
-          to,
-          title: "New Campus Clinic Prescription",
-          body: `${primaryCategory}: ${medNames || "Medicines"} — alarms synced to your phone.`,
-          sound: "default",
-          channelId: "kiet_info_updates",
-          data: {
-            type: "NEW_PRESCRIPTION",
-            visitId: String(visit.id),
-            studentId: String(student_id),
-          },
-        }));
 
-        await dispatchPushMessages([...silentSyncMessages, ...messages]).catch(() => {});
+        await dispatchPushMessages(silentSyncMessages).catch(() => {});
       }
     } catch {
       // Non-critical
