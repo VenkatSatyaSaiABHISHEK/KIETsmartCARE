@@ -219,6 +219,7 @@ export async function POST(req: NextRequest) {
         .map((d: any) => d.expo_push_token)
         .filter((t: string) => typeof t === "string" && t.length > 10);
       if (tokens.length > 0) {
+        // Send ONLY a silent data-only sync so the phone does NOT ring before scheduledTimeIST
         const silentSyncMessages = tokens.map((to: string) => ({
           to,
           data: {
@@ -227,19 +228,7 @@ export async function POST(req: NextRequest) {
             studentId: String(student.id),
           },
         }));
-        const alertMessages = tokens.map((to: string) => ({
-          to,
-          title: "Test Alarm Scheduled",
-          body: `${tabletLabel} scheduled for ${scheduledTimeIST}.`,
-          sound: "chime_reminder",
-          channelId: "kiet_medicine_reminders_v5",
-          data: {
-            type: "NEW_PRESCRIPTION",
-            doseId: String(scheduledDose.id),
-            studentId: String(student.id),
-          },
-        }));
-        await dispatchPushMessages([...silentSyncMessages, ...alertMessages]);
+        await dispatchPushMessages(silentSyncMessages);
       }
     } catch {}
 

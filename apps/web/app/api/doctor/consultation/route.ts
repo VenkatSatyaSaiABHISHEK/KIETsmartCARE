@@ -254,8 +254,8 @@ export async function POST(req: NextRequest) {
           to,
           title: "New Campus Clinic Prescription",
           body: `${primaryCategory}: ${medNames || "Medicines"} — alarms synced to your phone.`,
-          sound: "chime_reminder",
-          channelId: "kiet_medicine_reminders_v5",
+          sound: "default",
+          channelId: "kiet_info_updates",
           data: {
             type: "NEW_PRESCRIPTION",
             visitId: String(visit.id),

@@ -98,14 +98,20 @@ export async function GET(req: NextRequest) {
     const allVmIds = visitsList.flatMap((v: any) => (v.visit_medications || []).map((vm: any) => vm.id));
     const vmDoseStats = new Map<string, { total: number; answered: number }>();
     if (allVmIds.length > 0) {
+      const nowCheckMs = Date.now();
       const { data: allVmDoses } = await supabase
         .from("dose_schedule")
-        .select("id, visit_medication_id, dose_events(id)")
+        .select("id, visit_medication_id, scheduled_at, dose_events(id)")
         .in("visit_medication_id", allVmIds);
       for (const d of allVmDoses || []) {
         const prev = vmDoseStats.get(d.visit_medication_id) || { total: 0, answered: 0 };
         prev.total += 1;
-        if (d.dose_events && d.dose_events.length > 0) prev.answered += 1;
+        const isAnswered = Boolean(d.dose_events && d.dose_events.length > 0);
+        const isMissed =
+          !isAnswered &&
+          Boolean(d.scheduled_at) &&
+          new Date(d.scheduled_at).getTime() + 15 * 60 * 1000 < nowCheckMs;
+        if (isAnswered || isMissed) prev.answered += 1;
         vmDoseStats.set(d.visit_medication_id, prev);
       }
     }

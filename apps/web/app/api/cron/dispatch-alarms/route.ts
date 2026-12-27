@@ -63,16 +63,20 @@ async function dispatchDueAlarms(req: NextRequest) {
     const studentIds = Array.from(new Set(pendingDoses.map((d: any) => d.student_id)));
     const { data: devices } = await supabase
       .from("devices")
-      .select("student_id, expo_push_token")
-      .in("student_id", studentIds);
+      .select("student_id, expo_push_token, updated_at")
+      .in("student_id", studentIds)
+      .order("updated_at", { ascending: false });
 
+    // Pick only the latest active token per student (prefer native FCM token over legacy Expo token)
     const tokensByStudent = new Map<string, string[]>();
     for (const dev of devices || []) {
       const token = dev.expo_push_token;
-      if (typeof token === "string" && token.length > 10) {
-        const list = tokensByStudent.get(dev.student_id) || [];
-        if (!list.includes(token)) list.push(token);
-        tokensByStudent.set(dev.student_id, list);
+      if (typeof token !== "string" || token.length <= 10) continue;
+      const existing = tokensByStudent.get(dev.student_id);
+      if (!existing) {
+        tokensByStudent.set(dev.student_id, [token]);
+      } else if (existing[0].startsWith("ExponentPushToken[") && !token.startsWith("ExponentPushToken[")) {
+        tokensByStudent.set(dev.student_id, [token]);
       }
     }
 
