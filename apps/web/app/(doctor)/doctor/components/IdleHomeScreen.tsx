@@ -42,6 +42,7 @@ export function IdleHomeScreen({
   onClearError,
 }: IdleHomeScreenProps) {
   const [query, setQuery] = useState("");
+  const [includeNameSearch, setIncludeNameSearch] = useState(false);
   const [searchResults, setSearchResults] = useState<StudentSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
@@ -109,7 +110,7 @@ export function IdleHomeScreen({
 
     const timer = setTimeout(async () => {
       try {
-        const results = await DoctorService.searchStudents(trimmed);
+        const results = await DoctorService.searchStudents(trimmed, includeNameSearch);
         if (!cancelled) {
           setSearchResults(results);
           setHasSearched(true);
@@ -126,7 +127,7 @@ export function IdleHomeScreen({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, includeNameSearch]);
 
   // Click outside to dismiss dropdown
   useEffect(() => {
@@ -186,7 +187,11 @@ export function IdleHomeScreen({
               disabled={isLoadingStudent}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Enter student roll number (e.g. 23B21A4565)..."
+              placeholder={
+                includeNameSearch
+                  ? "Enter student roll number or name..."
+                  : "Enter student roll number (e.g. 23B21A4565)..."
+              }
               className="w-full h-full text-[17px] sm:text-[19px] font-sans text-[#0F1B33] placeholder-[#9CA3AF] bg-transparent focus:outline-none disabled:opacity-60"
             />
 
@@ -296,8 +301,23 @@ export function IdleHomeScreen({
               <span>Loading student medical chart &amp; past visits...</span>
             </div>
           ) : (
-            <div className="text-center text-[13px] font-sans text-neutral-500 mt-3 flex items-center justify-center gap-2">
+            <div className="text-center text-[13px] font-sans text-neutral-500 mt-3 flex flex-wrap items-center justify-center gap-3">
               <span>Press <kbd className="px-1.5 py-0.5 rounded bg-neutral-200/60 font-mono text-[11px] text-neutral-700 font-semibold">Enter</kbd> to open student consultation</span>
+              <span className="text-neutral-300">•</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIncludeNameSearch((prev) => !prev);
+                  inputRef.current?.focus();
+                }}
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                  includeNameSearch
+                    ? "bg-[#EFF6FF] border-[#BFDBFE] text-[#1D4ED8]"
+                    : "bg-white border-black/10 text-[#6B7280] hover:text-[#0F1B33]"
+                }`}
+              >
+                {includeNameSearch ? "✓ Name search ON" : "+ Also search by name"}
+              </button>
             </div>
           )}
         </div>

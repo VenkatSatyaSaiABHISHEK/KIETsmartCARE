@@ -401,14 +401,16 @@ export class DoctorService {
   /**
    * Search students for autocomplete with fast client-side caching
    */
-  static async searchStudents(query: string): Promise<StudentSearchResult[]> {
+  static async searchStudents(query: string, includeName = false): Promise<StudentSearchResult[]> {
     if (!query || query.trim().length < 1) return [];
-    const normalized = query.trim().toLowerCase();
 
     try {
-      const res = await fetch(`/api/doctor/students?query=${encodeURIComponent(query.trim())}`, {
-        cache: "no-store",
-      });
+      const res = await fetch(
+        `/api/doctor/students?query=${encodeURIComponent(query.trim())}&includeName=${includeName ? "1" : "0"}`,
+        {
+          cache: "no-store",
+        }
+      );
       if (res.ok) {
         const data = await res.json();
         return data.students || [];

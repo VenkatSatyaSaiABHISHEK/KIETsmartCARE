@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const rollNumber = searchParams.get("rollNumber")?.trim();
     const query = searchParams.get("query")?.trim();
+    const includeName = searchParams.get("includeName") === "1";
 
     const supabase = createAdminClient();
 
@@ -119,11 +120,14 @@ export async function GET(req: NextRequest) {
       if (!safeQuery) {
         return NextResponse.json({ students: [] });
       }
-      const { data: students, error } = await supabase
+      const baseQuery = supabase
         .from("students")
         .select("id, roll_number, name, branch, year")
-        .eq("status", "active")
-        .ilike("roll_number", `%${safeQuery}%`)
+        .eq("status", "active");
+      const filteredQuery = includeName
+        ? baseQuery.or(`roll_number.ilike.%${safeQuery}%,name.ilike.%${safeQuery}%`)
+        : baseQuery.ilike("roll_number", `%${safeQuery}%`);
+      const { data: students, error } = await filteredQuery
         .order("roll_number", { ascending: true })
         .limit(10);
 
