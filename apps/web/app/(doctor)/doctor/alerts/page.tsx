@@ -188,7 +188,7 @@ export default function DoctorAlertsPage() {
           Priority Alerts
         </h1>
         <p className="text-[14px] font-sans text-[#6B7280] leading-normal">
-          Urgent student recovery reports and side effects grouped by student. Alerts waiting 1+ day auto-resolve.
+          Students who visited 2 or more times within the last 4 days. Contact them to check on recovery.
         </p>
       </div>
 
@@ -214,7 +214,7 @@ export default function DoctorAlertsPage() {
           </div>
         ) : groupedAlerts.length === 0 ? (
           <div className="py-12 text-center text-[14px] text-[#6B7280]">
-            No active alerts right now.
+            No repeat-visit alerts in the last 4 days.
           </div>
         ) : (
           groupedAlerts.map((group) => (

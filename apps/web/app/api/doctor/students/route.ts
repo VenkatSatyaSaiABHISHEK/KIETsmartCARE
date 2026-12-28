@@ -72,29 +72,6 @@ export async function GET(req: NextRequest) {
       }
 
       if (!student) {
-        const { data: studentByName } = await supabase
-          .from("students")
-          .select(`
-            id,
-            roll_number,
-            name,
-            branch,
-            year,
-            phone,
-            allergies,
-            photo_path,
-            residence_type,
-            room_number,
-            student_meal_times ( breakfast, lunch, dinner )
-          `)
-          .ilike("name", `%${rollNumber}%`)
-          .eq("status", "active")
-          .limit(1)
-          .maybeSingle();
-        student = studentByName;
-      }
-
-      if (!student) {
         return NextResponse.json({ student: null });
       }
 
@@ -146,7 +123,7 @@ export async function GET(req: NextRequest) {
         .from("students")
         .select("id, roll_number, name, branch, year")
         .eq("status", "active")
-        .or(`roll_number.ilike.%${safeQuery}%,name.ilike.%${safeQuery}%`)
+        .ilike("roll_number", `%${safeQuery}%`)
         .order("roll_number", { ascending: true })
         .limit(10);
 

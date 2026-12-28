@@ -186,7 +186,7 @@ export function IdleHomeScreen({
               disabled={isLoadingStudent}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Enter student roll number or name..."
+              placeholder="Enter student roll number (e.g. 23B21A4565)..."
               className="w-full h-full text-[17px] sm:text-[19px] font-sans text-[#0F1B33] placeholder-[#9CA3AF] bg-transparent focus:outline-none disabled:opacity-60"
             />
 
@@ -259,11 +259,11 @@ export function IdleHomeScreen({
                     }`}
                   >
                     <div>
-                      <div className="font-serif font-bold text-[15px] text-[#0F1B33]">
-                        {item.name}
+                      <div className="font-mono font-bold text-[15px] text-[#0F1B33]">
+                        {item.roll_number}
                       </div>
                       <div className="text-[12px] font-sans text-[#6B7280]">
-                        {item.roll_number} • {item.branch} ({item.year}th Year)
+                        {item.name} • {item.branch} ({item.year}th Year)
                       </div>
                     </div>
                     <span className="text-[12px] font-sans text-[#1D4ED8] font-medium flex items-center gap-1">
@@ -352,7 +352,7 @@ export function IdleHomeScreen({
               </div>
             )}
             <div className="text-[13px] font-medium text-neutral-500 mt-2">
-              {todaySummary.alerts === 1 ? "Adherence alert" : "Adherence alerts"}
+              {todaySummary.alerts === 1 ? "Repeated visit today" : "Repeated visits today"}
             </div>
           </div>
         </div>

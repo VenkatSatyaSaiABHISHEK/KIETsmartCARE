@@ -442,7 +442,7 @@ function DoctorPortalContent() {
             </svg>
             <input
               type="text"
-              placeholder="Search another student by roll number or name..."
+              placeholder="Search another student by roll number..."
               value={compactSearchVal}
               onChange={(e) => setCompactSearchVal(e.target.value)}
               onKeyDown={(e) => {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PinAuthService } from "@/lib/auth/pin-service";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getRepeatVisitAlerts } from "@/lib/doctor/repeat-visits";
 
 export const dynamic = "force-dynamic";
 
@@ -107,12 +108,9 @@ export async function GET(req: NextRequest) {
       .in("doctor_id", candidateDoctorIds)
       .eq("status", "active");
 
-    // 4. Open alerts for this doctor
-    const { count: alertsCount } = await supabase
-      .from("alerts")
-      .select("id", { count: "exact", head: true })
-      .in("doctor_id", candidateDoctorIds)
-      .in("status", ["open", "in_progress"]);
+    // 4. Repeated visits today (students who visited today and also within the last 4 days)
+    const { repeatedTodayCount } = await getRepeatVisitAlerts(supabase, candidateDoctorIds);
+    const alertsCount = repeatedTodayCount;
 
     // 5. Fetch alarm / dose scheduling stats for today's visits
     const visitIds = (visits || []).map((v: any) => v.id);
