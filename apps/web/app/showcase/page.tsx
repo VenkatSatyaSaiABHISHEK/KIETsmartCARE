@@ -99,7 +99,7 @@ function CapsuleMascot() {
 
 export default function ShowcasePage() {
   const [origin, setOrigin] = useState<string>(DEFAULT_PUBLIC_ORIGIN);
-  const [version, setVersion] = useState<string>("1.1.4");
+  const [version, setVersion] = useState<string>("1.1.5");
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.location?.origin) {

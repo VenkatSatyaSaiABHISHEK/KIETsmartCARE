@@ -13,8 +13,8 @@ export async function OPTIONS() {
 }
 
 export async function GET() {
-  const latestVersion = process.env.APP_LATEST_VERSION || "1.1.4";
-  const latestVersionCode = Number(process.env.APP_LATEST_VERSION_CODE || "6");
+  const latestVersion = process.env.APP_LATEST_VERSION || "1.1.5";
+  const latestVersionCode = Number(process.env.APP_LATEST_VERSION_CODE || "7");
   const minSupportedVersionCode = Number(process.env.APP_MIN_VERSION_CODE || "1");
   const apkUrl =
     process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL ||
@@ -27,7 +27,7 @@ export async function GET() {
   return NextResponse.json(
     {
       latest_version: latestVersion,
-      latest_version_code: Number.isFinite(latestVersionCode) ? latestVersionCode : 6,
+      latest_version_code: Number.isFinite(latestVersionCode) ? latestVersionCode : 7,
       min_supported_version_code: Number.isFinite(minSupportedVersionCode)
         ? minSupportedVersionCode
         : 1,

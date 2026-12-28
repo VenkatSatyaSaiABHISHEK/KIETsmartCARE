@@ -72,7 +72,7 @@ export default function RootLayout() {
       const currentCode =
         Number(Application.nativeBuildVersion) ||
         Number(Constants.expoConfig?.android?.versionCode) ||
-        6;
+        7;
       if (Number(data.latest_version_code) > currentCode) {
         setRequiredUpdate({
           latest_version: data.latest_version || 'New',

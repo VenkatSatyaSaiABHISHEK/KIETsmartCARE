@@ -44,14 +44,20 @@ export function TodayTimeline({ doses }: TodayTimelineProps) {
         const rawTime = d.scheduled_at || d.time || d.scheduled_time || '08:00';
         const displayTime = formatTime12h(rawTime);
 
-        // 3. Check if scheduled time has passed
+        // 3. Check if scheduled time has passed (use exact epoch when scheduled_at ISO is present)
         let isPastTime = false;
-        const timeMatch = rawTime.match(/(\d{1,2}):(\d{2})/);
-        if (timeMatch) {
-          const doseMinutes = parseInt(timeMatch[1], 10) * 60 + parseInt(timeMatch[2], 10);
-          // If past scheduled time by 15+ minutes
-          if (istMinutes > doseMinutes + 15) {
+        if (d.scheduled_at) {
+          const schedMs = new Date(d.scheduled_at).getTime();
+          if (!isNaN(schedMs) && Date.now() > schedMs + 15 * 60 * 1000) {
             isPastTime = true;
+          }
+        } else {
+          const timeMatch = rawTime.match(/(\d{1,2}):(\d{2})/);
+          if (timeMatch) {
+            const doseMinutes = parseInt(timeMatch[1], 10) * 60 + parseInt(timeMatch[2], 10);
+            if (istMinutes > doseMinutes + 15) {
+              isPastTime = true;
+            }
           }
         }
 

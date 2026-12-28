@@ -176,7 +176,11 @@ export async function POST(req: NextRequest) {
         console.warn("Failed to insert visit_medications:", vmErr);
       }
 
-      // Bulk-insert explicit dose_schedule rows with exact :00.000 ms timestamps (skipped for SOS)
+      // Delete any DB-trigger-created default dose_schedule rows for this medication,
+      // then bulk-insert the doctor's explicit schedule with exact :00.000 ms timestamps
+      if (vmData) {
+        await supabase.from("dose_schedule").delete().eq("visit_medication_id", vmData.id);
+      }
       if (!isSos && vmData && schedule.length > 0) {
         const doseRows = schedule.map((slotItem: any) => {
           const dt = new Date(slotItem.scheduled_at);
