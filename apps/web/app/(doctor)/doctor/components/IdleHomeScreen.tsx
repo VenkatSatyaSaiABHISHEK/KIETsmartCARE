@@ -195,7 +195,22 @@ export function IdleHomeScreen({
               className="w-full h-full text-[17px] sm:text-[19px] font-sans text-[#0F1B33] placeholder-[#9CA3AF] bg-transparent focus:outline-none disabled:opacity-60"
             />
 
-            {/* Spinner or Clear Icon or '/' shortcut pill */}
+            {/* Optional Name Search Pill + Spinner / Clear / '/' */}
+            <button
+              type="button"
+              onClick={() => {
+                setIncludeNameSearch((prev) => !prev);
+                inputRef.current?.focus();
+              }}
+              className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                includeNameSearch
+                  ? "bg-[#EFF6FF] border-[#BFDBFE] text-[#1D4ED8]"
+                  : "bg-neutral-50 border-black/10 text-[#6B7280] hover:text-[#0F1B33]"
+              }`}
+              title="Toggle searching by student name in addition to roll number"
+            >
+              {includeNameSearch ? "✓ Name ON" : "+ Name"}
+            </button>
             {(isSearching || isLoadingStudent) ? (
               <div className="shrink-0 flex items-center pr-1 text-[#1D4ED8] animate-spin">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none">
@@ -277,8 +292,20 @@ export function IdleHomeScreen({
                   </div>
                 ))
               ) : hasSearched && !isSearching ? (
-                <div className="p-4 text-center text-[13px] text-[#6B7280]">
-                  No student found matching &ldquo;{query}&rdquo;.
+                <div className="p-4 text-center text-[13px] text-[#6B7280] space-y-2">
+                  <div>
+                    No student found matching &ldquo;{query}&rdquo;
+                    {!includeNameSearch ? " by roll number." : "."}
+                  </div>
+                  {!includeNameSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setIncludeNameSearch(true)}
+                      className="inline-flex items-center px-3 py-1 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[12px] font-semibold hover:bg-[#DBEAFE] cursor-pointer"
+                    >
+                      Search &ldquo;{query}&rdquo; by name instead
+                    </button>
+                  )}
                 </div>
               ) : null}
             </div>
