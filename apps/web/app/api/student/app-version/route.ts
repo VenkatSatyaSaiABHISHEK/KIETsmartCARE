@@ -13,8 +13,8 @@ export async function OPTIONS() {
 }
 
 export async function GET() {
-  const latestVersion = process.env.APP_LATEST_VERSION || "1.1.3";
-  const latestVersionCode = Number(process.env.APP_LATEST_VERSION_CODE || "5");
+  const latestVersion = process.env.APP_LATEST_VERSION || "1.1.4";
+  const latestVersionCode = Number(process.env.APP_LATEST_VERSION_CODE || "6");
   const minSupportedVersionCode = Number(process.env.APP_MIN_VERSION_CODE || "1");
   const apkUrl =
     process.env.NEXT_PUBLIC_APK_DOWNLOAD_URL ||
@@ -27,14 +27,14 @@ export async function GET() {
   return NextResponse.json(
     {
       latest_version: latestVersion,
-      latest_version_code: Number.isFinite(latestVersionCode) ? latestVersionCode : 5,
+      latest_version_code: Number.isFinite(latestVersionCode) ? latestVersionCode : 6,
       min_supported_version_code: Number.isFinite(minSupportedVersionCode)
         ? minSupportedVersionCode
         : 1,
       apk_url: apkUrl,
       download_page_url: downloadPageUrl,
       release_notes: releaseNotes,
-      force_update: process.env.APP_FORCE_UPDATE === "true",
+      force_update: process.env.APP_FORCE_UPDATE !== "false",
     },
     { status: 200, headers: CORS_HEADERS }
   );
